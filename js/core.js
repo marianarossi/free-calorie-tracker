@@ -66,7 +66,8 @@ function regress(pts){
 
 /* ---------- armazenamento local ---------- */
 const KEY = "meudia:v1";
-const DEFAULT_SETTINGS = {theme: "auto", waterGoal: 2000, waterStep: 250, lastExport: null};
+const DEFAULT_MEAL_TIMES = ["08:00", "13:00", "17:00", "20:00"]; // café, almoço, lanche, jantar (Outros sem horário)
+const DEFAULT_SETTINGS = {theme: "auto", waterGoal: 2000, waterStep: 250, lastExport: null, mealTimes: DEFAULT_MEAL_TIMES};
 function normalize(d){
   const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
   const arr = v => Array.isArray(v) ? v : [];
@@ -81,17 +82,109 @@ function normalize(d){
     combos: arr(d.combos).filter(c => c && Array.isArray(c.items)),
     train: obj(d.train),
     periods: arr(d.periods).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.start) && (!p.end || (/^\d{4}-\d{2}-\d{2}$/.test(p.end) && p.end >= p.start))),
-    settings: {...DEFAULT_SETTINGS, ...obj(d.settings)},
+    settings: {...DEFAULT_SETTINGS, ...obj(d.settings), mealTimes: mealTimesOf(obj(d.settings).mealTimes)},
   };
 }
+const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || "");
+function mealTimesOf(v){ return DEFAULT_MEAL_TIMES.map((t, i) => isTime(v?.[i]) ? v[i] : t); }
+/* ---------- junção em 3 vias: base × local × outro (item a item) ----------
+   Usada pela sincronização (base = última versão sincronizada, outro = GitHub)
+   e entre abas (base = o que esta aba viu por último, outro = o que outra aba gravou). */
+/** JSON com as chaves dos objetos em ordem: dois dados iguais dão sempre o mesmo texto */
+const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(kk => [kk, x[kk]])) : x);
+const jstr = canon;
+function merge3(b = {}, l = {}, r = {}, prefer = "local"){
+  const out = {};
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])){
+    const bv = jstr(b[k]), lv = jstr(l[k]), rv = jstr(r[k]);
+    let v;
+    if (lv === rv) v = l[k];
+    else if (lv === bv) v = r[k];          // só o outro lado mudou (ou apagou)
+    else if (rv === bv) v = l[k];          // só aqui mudou (ou apagou)
+    else if (l[k] === undefined) v = r[k]; // apagado de um lado, editado do outro: a edição ganha
+    else if (r[k] === undefined) v = l[k];
+    else v = prefer === "remote" ? r[k] : l[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+/** água: se os dois lados mudaram o mesmo dia, soma o que cada um acrescentou */
+function mergeWater(b, l = {}, r = {}, prefer){
+  const out = merge3(b || {}, l, r, prefer);
+  if (!b) return out; // sem base (1ª sincronização) não dá pra saber o que cada lado somou
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])){
+    const bv = +b[k] || 0, lv = +l[k] || 0, rv = +r[k] || 0;
+    if (lv !== bv && rv !== bv && lv !== rv){ const v = Math.max(0, Math.round(lv + rv - bv)); if (v) out[k] = v; else delete out[k]; }
+  }
+  return out;
+}
+const byKey = (list, f) => Object.fromEntries((list || []).map(x => [f(x), x]));
+const entryKey = e => e.id || "~" + JSON.stringify(e);
+const LIST_KEYS = {entries: entryKey, weights: w => w.date, periods: p => p.start, combos: c => c.id || "~" + JSON.stringify(c)};
+function mergeDocs(b, l, r, prefer){
+  const hasBase = !!b; b = b || {};
+  const out = {};
+  for (const [k, f] of Object.entries(LIST_KEYS)) out[k] = Object.values(merge3(byKey(b[k], f), byKey(l[k], f), byKey(r[k], f), prefer));
+  for (const k of ["products", "train", "goals", "profile", "settings"]) out[k] = merge3(b[k], l[k], r[k], prefer);
+  out.water = mergeWater(hasBase ? b.water || {} : null, l.water, r.water, prefer);
+  out.entries.sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0) || String(x.id).localeCompare(String(y.id)));
+  out.weights.sort((x, y) => x.date.localeCompare(y.date));
+  out.periods.sort((x, y) => x.start.localeCompare(y.start));
+  return out;
+}
+
+/* ---------- o que foi apagado de propósito neste navegador (7 dias) ----------
+   A sincronização só aceita apagar muita coisa do GitHub se veio daqui. */
+const DELETED_KEY = "meudia:deleted", DELETED_DAYS = 7;
+/** chaves de cada item: "entries:<id>", "products:<id>", "weights:<data>"… */
+function itemKeys(d){
+  const ks = new Set();
+  for (const [k, f] of Object.entries(LIST_KEYS)) for (const x of d?.[k] || []) ks.add(k + ":" + f(x));
+  for (const id of Object.keys(d?.products || {})) ks.add("products:" + id);
+  return ks;
+}
+function deletedMarks(){
+  let m = {}; try { m = JSON.parse(localStorage.getItem(DELETED_KEY)) || {}; } catch {}
+  const old = Date.now() - DELETED_DAYS * 864e5;
+  for (const k in m) if (m[k] < old) delete m[k];
+  return m;
+}
+function markDeleted(keys){
+  keys = [...keys]; if (!keys.length) return;
+  const m = deletedMarks(), now = Date.now();
+  for (const k of keys) m[k] = now;
+  try { localStorage.setItem(DELETED_KEY, JSON.stringify(m)); } catch {}
+}
+
+/* ---------- várias abas: cada uma tem S na memória, mas o localStorage é um só ---------- */
+let tabSeen = null; // o texto do localStorage que esta aba leu ou gravou por último
 function load(){
   let d = {};
-  try { d = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
+  try { tabSeen = localStorage.getItem(KEY); d = JSON.parse(tabSeen || "{}"); } catch {}
   return normalize(d);
 }
 let S = load();
+/** se outra aba gravou depois desta, junta o que ela fez com o que está aqui (em vez de sobrescrever ou apagar) */
+function refreshFromStorage(prefer = "remote"){
+  let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
+  if (!raw || raw === tabSeen) return false;
+  let other, base = null;
+  try { other = normalize(JSON.parse(raw)); } catch { return false; }
+  try { if (tabSeen) base = normalize(JSON.parse(tabSeen)); } catch {}
+  S = normalize(mergeDocs(base, S, other, prefer));
+  tabSeen = raw;
+  return true;
+}
+function writeLocal(){
+  const raw = JSON.stringify(S);
+  localStorage.setItem(KEY, raw);
+  tabSeen = raw;
+}
 function save(){
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  let before = null; try { before = JSON.parse(tabSeen || "null"); } catch {}
+  refreshFromStorage("local"); // o que esta aba acabou de fazer ganha
+  if (before){ const now = itemKeys(S); markDeleted([...itemKeys(before)].filter(k => !now.has(k))); } // apagado aqui ou em outra aba: de propósito
+  try { writeLocal(); }
   catch { toast("Não consegui salvar (armazenamento cheio?). Exporte um backup nos ajustes."); }
   if (typeof syncSoon === "function") syncSoon();
 }
@@ -99,6 +192,16 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 
 /* ---------- comido × planejado, hábitos, sequência ---------- */
 const eatenEntries = () => S.entries.filter(e => !e.planned);
+const PLAN_AHEAD = 60; // dá pra planejar até 60 dias pra frente
+const lastDay = () => addDays(today(), PLAN_AHEAD);
+let planMode = false;  // a folha aberta está planejando (mesmo pra hoje)
+let pendingPlan = null; // id de um planejado sem quantidade que está virando comida de verdade
+const isPlanning = d => planMode || d > today();
+const mealTime = i => S.settings.mealTimes?.[i] || "";
+/** planejado só com o nome ("arroz e frango"), sem quantidade nem calorias */
+function makeVague(name, meal, date){
+  return {id: uid(), createdAt: Date.now(), date, meal, name, planned: true, vague: true, grams: null, unit: "", n: Object.fromEntries(NUTS.map(x => [x.k, null]))};
+}
 function loggedDates(){ return new Set(eatenEntries().map(e => e.date)); }
 /** sequência atual (conta hoje se já registrou, senão termina ontem) e recorde */
 function streaks(dates){
@@ -256,7 +359,7 @@ function closeSheet(fromPop){
   if (!sheetOpen) return;
   sheetOpen = false;
   $("#veil").classList.remove("on"); $("#sheet").innerHTML = ""; $("#sheet").onclick = $("#sheet").oninput = $("#sheet").onchange = null;
-  pendingMeal = null;
+  pendingMeal = null; planMode = false; pendingPlan = null;
   if (!fromPop) navClose();
 }
 $("#veil").addEventListener("click", e => { if (e.target.id === "veil" || e.target.closest("[data-close]")) closeSheet(); });
@@ -287,12 +390,13 @@ function actionSheet(title, items, sub){
 
 /* ---------- toast ---------- */
 let toastT = null;
+/** action: {label, fn} ou uma lista delas */
 function toast(msg, action){
-  const t = $("#toast");
-  t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ""}`;
+  const t = $("#toast"), acts = !action ? [] : Array.isArray(action) ? action : [action];
+  t.innerHTML = `<span>${esc(msg)}</span>${acts.map((a, i) => `<button data-ti="${i}">${esc(a.label)}</button>`).join("")}`;
   t.classList.remove("on"); void t.offsetWidth; t.classList.add("on");
-  if (action) t.querySelector("button").onclick = () => { t.classList.remove("on"); action.fn(); };
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), action ? 5000 : 2400);
+  t.querySelectorAll("button").forEach(b => { b.onclick = () => { t.classList.remove("on"); acts[+b.dataset.ti].fn(); }; });
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), acts.length ? 5000 : 2400);
 }
 
 /* ---------- micro-interações ---------- */

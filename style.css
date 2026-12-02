@@ -251,7 +251,7 @@ h1{font:800 34px/1.02 var(--display);margin:2px 0 0;letter-spacing:-.025em}
 .star .ic{color:var(--muted)}
 .star.on .ic{fill:var(--carb);stroke:var(--carb);color:var(--carb)}
 label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px;font-weight:600}
-input[type=text],input[type=password],input[type=number],input[type=tel],input[type=search],input[type=date],select,textarea{width:100%;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:12px;font-size:16px;font-family:inherit;transition:border-color .15s}
+input[type=text],input[type=password],input[type=number],input[type=tel],input[type=search],input[type=date],input[type=time],select,textarea{width:100%;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:12px;font-size:16px;font-family:inherit;transition:border-color .15s}
 input:focus,select:focus{border-color:var(--accent);outline:none}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 8px}
@@ -557,3 +557,29 @@ input.miss{border-color:var(--carb);border-style:dashed;background:color-mix(in 
 .saved-ill{width:64px;height:64px;border-radius:50%;background:var(--lime);color:#14201A;display:flex;align-items:center;justify-content:center;margin:6px auto 10px}
 .saved-ill .ic{width:32px;height:32px;stroke-width:2.6}
 .scanner.catalog .scan-msg{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:90%;background:var(--lime);color:#14201A;text-shadow:none;padding:7px 14px;border-radius:99px;font-size:15px}
+
+/* ---------- planejar: dias futuros, sem quantidade, semana ---------- */
+.seg.sm.dmode{margin:0 0 12px}
+.day.fut b{opacity:.8}
+.day.plan i{background:none;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.mtime{font:600 12px var(--text);color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums}
+.entry.stale{opacity:.5}
+#sPlanName{margin:8px 0 4px}
+.wpnav{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.wpnav b{font:700 15px var(--display)}
+.wpday{padding:12px 14px}
+.wpday.today{box-shadow:inset 0 0 0 2px var(--accent),var(--shadow)}
+.wpday.past .wprow,.wpday.past .wphead b{opacity:.85}
+.wphead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;border:0;background:none;padding:0 0 6px;cursor:pointer;color:inherit;font:inherit;text-align:left}
+.wphead b{font:700 16px var(--display);text-transform:capitalize}
+.wphead span{font:700 15px var(--display);font-variant-numeric:tabular-nums;text-align:right}
+.wphead small{font:500 12px var(--text);color:var(--muted)}
+.wpday.over .wphead span{color:var(--warn)}
+.wprow{display:grid;grid-template-columns:42px 70px 1fr;gap:8px;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:8px 0;text-align:left;font:inherit;font-size:13.5px;color:inherit;cursor:pointer}
+.wptime{color:var(--muted);font-variant-numeric:tabular-nums}
+.wpmeal{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wpitems i{font-style:normal}
+.wpitems i.pl{color:var(--muted);border-bottom:1px dashed var(--muted)}
+.wpitems i.stale{opacity:.6}
+.wpitems b{color:var(--carb)}
+.wpadd{padding:8px 0 0;font-size:13px}

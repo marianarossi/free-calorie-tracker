@@ -29,12 +29,14 @@ document.addEventListener("keydown", e => {
 let wasToday = true; // se estava em "Hoje" e virou o dia com o app em segundo plano, vai pro novo hoje
 document.addEventListener("visibilitychange", () => {
   if (document.hidden){ wasToday = curDate === today(); return; }
-  if (scanning || sheetOpen) return;
-  S = load();
-  if (wasToday || curDate > today()) curDate = today();
+  refreshFromStorage(); // junta o que outra aba fez enquanto esta estava escondida (sem perder o que está aqui)
+  if (scanning || sheetOpen){ syncSoon(200); return; }
+  if (wasToday) curDate = today();
   renderAll();
   syncSoon(200);
 });
+// outra aba gravou: junta na hora, pra esta nunca trabalhar (nem sincronizar) com dados velhos
+window.addEventListener("storage", e => { if (e.key === KEY && refreshFromStorage()) renderAll(); });
 
 applyTheme();
 setTab("diary");

@@ -7,11 +7,16 @@
 /* ---------- adicionar entradas (com desfazer + metas) ---------- */
 function addEntries(list, msg){
   const date = list[0]?.date; if (!date) return;
+  // lançando a comida de um planejado sem quantidade: o primeiro alimento tira o plano
+  const plan = pendingPlan && !list[0].planned ? S.entries.find(e => e.id === pendingPlan && e.date === date) : null;
   const before = totals(eatenEntries().filter(e => e.date === date)), bh = habitDay(date), bs = streaks(loggedDates()).cur;
   S.entries.push(...list);
+  if (plan) S.entries = S.entries.filter(e => e !== plan);
   save(); buzz(); closeSheet(); renderAll();
   const ids = new Set(list.map(e => e.id));
-  toast(msg, {label: "Desfazer", fn: () => { S.entries = S.entries.filter(e => !ids.has(e.id)); save(); renderAll(); }});
+  const undo = {label: "Desfazer", fn: () => { S.entries = S.entries.filter(e => !ids.has(e.id)); if (plan && !S.entries.some(e => e.id === plan.id)) S.entries.push(plan); save(); renderAll(); }};
+  if (plan) toast(`${msg} · plano feito`, [undo, {label: "Lançar outro", fn: () => { curDate = date; pendingMeal = list[0].meal; searchSheet({eat: plan, more: true}); }}]);
+  else toast(msg, undo);
   const after = totals(eatenEntries().filter(e => e.date === date)), gp = S.goals.prot;
   if (gp && before.prot < gp && after.prot >= gp){ setTimeout(() => { celebrate(); toast("Meta de proteína batida! 💪"); }, 900); }
   else habitCheck(date, bh, bs);
@@ -152,6 +157,7 @@ function portionSheet(id, p, opts = {}){
   const quick = [...units.map(u => ({l: `${u[0]}`, g: u[1]})), ...[50, 100, 150, 200].filter(x => !units.some(u => u[1] === x)).map(x => ({l: `${x} ${unit}`, g: x}))].slice(0, 7);
   const fav = !!getProduct(id)?.fav;
   const date = opts.date || curDate;
+  const plan = !opts.pick && !opts.entryId && isPlanning(date); // planejando: o botão principal planeja
   const yf = opts.pick ? null : productYield(p);
   let cooked = !!yf && !!(opts.cooked ?? p.lastCooked);
   openSheet(`<div class="phead">${p.image ? `<img src="${esc(p.image)}" alt="">` : thumb(p)}<div class="pt"><h2>${esc(p.name)}</h2>
@@ -165,8 +171,8 @@ function portionSheet(id, p, opts = {}){
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>`}
     <div class="macrosum" id="msum"></div>
     <details class="ntd"><summary>Tabela nutricional completa</summary><table class="nt" id="ntab"></table></details>
-    <div class="row">${opts.back ? `<button class="btn sec" id="pBack">Voltar</button>` : `<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? "Adicionar à receita" : opts.confirm ? `${icon("check")} Comi` : opts.entryId ? "Salvar" : "Adicionar"}</button></div>
-    ${opts.pick || opts.entryId ? "" : `<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
+    <div class="row">${opts.back ? `<button class="btn sec" id="pBack">Voltar</button>` : `<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? "Adicionar à receita" : opts.confirm ? `${icon("check")} Comi` : opts.entryId ? "Salvar" : plan ? `${icon("cal")} Planejar` : "Adicionar"}</button></div>
+    ${opts.pick || opts.entryId || plan ? "" : `<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
     ${opts.pick ? "" : `<div class="links">${p.recipe ? `<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
       : p.generic ? "" : `<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? `<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
   const rawOf = g => cooked ? g / yf : g;
@@ -205,20 +211,21 @@ function portionSheet(id, p, opts = {}){
       delete e.est;
       if (opts.confirm){ delete e.planned; e.createdAt = Date.now(); }
       save(); buzz(); closeSheet(); renderAll();
-      if (opts.confirm){ toast("Confirmado · " + MEALS[meal], {label: "Desfazer", fn: () => { e.planned = true; save(); renderAll(); }}); if (wasPlanned) habitCheck(e.date, bh, bs); }
+      if (opts.confirm){ toast("Confirmado · " + MEALS[meal], {label: "Desfazer", fn: () => replan(e.id)}); if (wasPlanned) habitCheck(e.date, bh, bs); }
       else toast("Salvo");
       return;
     }
     const entry = makeEntry(id, p, g, meal, date, {cooked, planned});
     addEntries([entry], planned ? `Planejado · ${MEALS[meal]}` : `Adicionado · ${MEALS[meal]}`);
   };
-  $("#addE").onclick = () => commit(false);
+  $("#addE").onclick = () => commit(plan);
   if ($("#planE")) $("#planE").onclick = () => commit(true);
 }
 
 /* ---------- editar entrada ---------- */
 function editEntrySheet(eid, extra = {}){
   const e = S.entries.find(x => x.id === eid); if (!e) return;
+  if (e.vague) return vagueSheet(e);
   const p = e.productId ? getProduct(e.productId) : null;
   if (!p) return quickSheet({entry: e});
   portionSheet(e.productId, p, {grams: e.grams, meal: e.meal, entryId: eid, date: e.date, cooked: !!e.cooked, confirm: extra.confirm || false});
@@ -228,6 +235,29 @@ function editEntrySheet(eid, extra = {}){
     ${e.date !== today() ? `<button class="btn sec" id="todayE">${icon("plus")} Pra hoje</button>` : ""}
     <button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>`);
   entryExtras(e);
+}
+/** planejado sem quantidade: mudar o nome, a refeição ou o dia */
+function vagueSheet(e){
+  let m = e.meal ?? 1;
+  const canEat = e.date <= today();
+  openSheet(`<h2>Planejado</h2><div class="sub">Sem quantidade: não conta nas calorias. Quando comer, toque em Comi e lance os alimentos com o peso.</div>
+    <label class="f">O que vai comer?</label><input type="text" id="vName" value="${esc(e.name)}">
+    <label class="f">Refeição</label>
+    <div class="quick" id="mealPick">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === m ? "on" : ""}">${x}${mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>
+    <label class="f">Dia</label><input type="date" id="vDate" value="${e.date}" max="${lastDay()}">
+    <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="vSave">Salvar</button></div>
+    <div class="row${canEat ? " three" : ""}">${canEat ? `<button class="btn sec" id="vAte">${icon("check")} Comi</button>` : ""}<button class="btn sec" id="dupE">${icon("copy")} Duplicar</button><button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>`);
+  $("#mealPick").onclick = ev => { const b = ev.target.closest("[data-m]"); if (!b) return; m = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  $("#vSave").onclick = () => {
+    const name = $("#vName").value.trim(); if (!name) return $("#vName").focus();
+    const d = $("#vDate").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > lastDay()) return toast("Escolha um dia válido");
+    const cur = S.entries.find(x => x.id === e.id); if (!cur){ closeSheet(); return toast("Esse plano foi apagado em outro aparelho"); }
+    Object.assign(cur, {name, meal: m, date: d});
+    save(); closeSheet(); renderAll(); toast(d === e.date ? "Salvo" : `Movido pra ${relDay(d)}`);
+  };
+  if ($("#vAte")) $("#vAte").onclick = () => { closeSheet(); eatPlan(e); };
+  $("#delE").onclick = () => removeEntries([e.id]);
+  $("#dupE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now()}], "Duplicado");
 }
 function entryExtras(e){
   $("#delE").onclick = () => removeEntries([e.id]);
@@ -239,9 +269,18 @@ function entryExtras(e){
    opts.onPick(id, p) → modo "escolher ingrediente"; opts.back() → voltar */
 let offCache = {};
 function searchSheet(opts = {}){
-  const pick = !!opts.onPick;
-  openSheet(`<h2>${pick ? "Adicionar ingrediente" : "Buscar alimento"}</h2><div class="sub">Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.</div>
-    <form id="sForm" class="sfield">${icon("search")}<input type="search" id="sIn" placeholder="ex: banana, iogurte Danone, arroz…" autocomplete="off" enterkeyhint="search"></form>
+  const pick = !!opts.onPick, eat = opts.eat || null;
+  if (opts.plan) planMode = true;
+  const planning = !pick && !eat && isPlanning(curDate);
+  let sMeal = pendingMeal ?? (curDate === today() ? mealByHour() : 1);
+  const title = pick ? "Adicionar ingrediente" : eat ? (opts.more ? "Lançar outro alimento" : "O que você comeu?") : planning ? `Planejar · ${dateLabel(curDate)}` : "Buscar alimento";
+  const sub = eat ? `Plano: “${esc(eat.name)}”. Lance cada alimento com o peso${opts.more ? "" : "; o plano sai quando você lançar o primeiro"}.`
+    : planning ? "Escolha o alimento pra planejar com quantidade, ou digite e planeje só o nome. Nada conta nas calorias até você tocar em Comi."
+    : "Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.";
+  openSheet(`<h2>${title}</h2><div class="sub">${sub}</div>
+    ${planning ? `<div class="quick" id="sMeal">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === sMeal ? "on" : ""}">${x}${mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>` : ""}
+    <form id="sForm" class="sfield">${icon("search")}<input type="search" id="sIn" placeholder="${planning ? "ex: arroz e frango, iogurte…" : "ex: banana, iogurte Danone, arroz…"}" autocomplete="off" enterkeyhint="search"></form>
+    ${planning ? `<button class="btn full hidden" id="sPlanName"></button>` : ""}
     <div class="results" id="sLocal"></div>
     <div id="sOffWrap"></div>
     <div class="row">${pick ? `<button class="btn sec" id="sBack">Voltar à receita</button>` : `<button class="btn sec" id="sRecipe">${icon("pot")} Nova receita</button>`}<button class="btn sec" id="sManual">${icon("edit")} Criar manual</button></div>
@@ -265,6 +304,11 @@ function searchSheet(opts = {}){
       html = list.map(resRow).join("") || `<div class="empty">Nada nos seus produtos nem nos genéricos.</div>`;
     }
     $("#sLocal").innerHTML = html;
+    if ($("#sPlanName")){
+      const txt = input.value.trim();
+      $("#sPlanName").classList.toggle("hidden", !txt);
+      $("#sPlanName").innerHTML = `${icon("cal")} Planejar só “${esc(txt)}”`;
+    }
     $("#sOffWrap").innerHTML = q.length >= 3 ? `<button class="btn sec full" id="sOff" style="margin-top:8px">${icon("search")} Buscar “${esc(input.value.trim())}” no Open Food Facts</button>` : "";
     if ($("#sOff")) $("#sOff").onclick = remote;
   };
@@ -286,7 +330,12 @@ function searchSheet(opts = {}){
   if ($("#sBack")) $("#sBack").onclick = opts.back;
   if ($("#sRecipe")) $("#sRecipe").onclick = () => newRecipe(input.value.trim());
   if ($("#sMine")) $("#sMine").onclick = myProductsSheet;
-  if ($("#sQuick")) $("#sQuick").onclick = () => quickSheet({meal: pendingMeal});
+  if ($("#sQuick")) $("#sQuick").onclick = () => quickSheet({meal: pendingMeal, name: eat?.name});
+  if ($("#sMeal")) $("#sMeal").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; sMeal = pendingMeal = +b.dataset.m; $("#sMeal").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  if ($("#sPlanName")) $("#sPlanName").onclick = () => {
+    const name = input.value.trim(); if (!name) return input.focus();
+    addEntries([makeVague(name, sMeal, curDate)], `Planejado · ${MEALS[sMeal]} · ${relDay(curDate)}`);
+  };
   $("#sheet").onclick = e => {
     const r = e.target.closest("[data-rid]"); if (!r) return;
     const id = r.dataset.rid;
@@ -443,6 +492,7 @@ function saveComboSheet(date, meal){
 function comboSheet(cid){
   const c = S.combos.find(x => x.id === cid); if (!c) return;
   let meal = pendingMeal ?? c.meal ?? mealByHour();
+  const plan = isPlanning(curDate);
   const nutsFor = (it, g) => { const p = it.productId ? getProduct(it.productId) : null; if (p) return scaleNuts(p.per100, g); const f = g / (it.grams || 1); return Object.fromEntries(NUTS.map(n => [n.k, it.n?.[n.k] == null ? null : it.n[n.k] * f])); };
   openSheet(`<h2>${esc(c.name)}</h2><div class="sub">Desmarque o que não comeu hoje ou ajuste as quantidades.</div>
     <div class="card flat" id="cbItems">${c.items.map((it, i) => `<label class="ing chk"><input type="checkbox" data-ck="${i}" checked><div class="nm"><div>${esc(it.name)}</div><small data-kc="${i}"></small></div>
@@ -454,13 +504,13 @@ function comboSheet(cid){
   const upd = () => {
     let k = 0, n = 0;
     for (const s of sel()){ const v = nutsFor(s.it, s.g); $(`[data-kc="${s.i}"]`).textContent = `${fmt(v.kcal, 0)} kcal`; if (s.on && s.g > 0){ k += v.kcal || 0; n++; } }
-    $("#cbAdd").textContent = n ? `Adicionar ${n} ${n === 1 ? "item" : "itens"} · ${fmt(k, 0)} kcal` : "Nada marcado";
+    $("#cbAdd").textContent = n ? `${plan ? "Planejar" : "Adicionar"} ${n} ${n === 1 ? "item" : "itens"} · ${fmt(k, 0)} kcal` : "Nada marcado";
     $("#cbAdd").disabled = !n;
   };
   upd(); $("#cbItems").oninput = upd; $("#cbItems").onchange = upd;
   $("#mealPick").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; meal = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#cbAdd").onclick = () => {
-    const list = sel().filter(s => s.on && s.g > 0).map(s => ({id: uid(), createdAt: Date.now(), date: curDate, name: s.it.name, grams: s.g, unit: s.it.unit || "g", meal, n: nutsFor(s.it, s.g), productId: s.it.productId || undefined}));
+    const list = sel().filter(s => s.on && s.g > 0).map(s => ({id: uid(), createdAt: Date.now(), date: curDate, name: s.it.name, grams: s.g, unit: s.it.unit || "g", meal, n: nutsFor(s.it, s.g), productId: s.it.productId || undefined, ...(plan ? {planned: true} : {})}));
     if (!list.length) return;
     for (const e of list) if (e.productId && S.products[e.productId]) S.products[e.productId].lastUsed = Date.now();
     addEntries(list, `${c.name} · ${MEALS[meal]}`);

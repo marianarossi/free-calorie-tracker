@@ -54,6 +54,9 @@ function settingsSheet(){
       <div><label class="f">Água (ml)</label><input type="number" inputmode="numeric" id="g_water" value="${st.waterGoal}"></div>
       <div><label class="f">Tamanho do copo (ml)</label><input type="number" inputmode="numeric" id="g_step" value="${st.waterStep}"></div></div>
     <button class="linkish" id="gReset">Voltar aos valores de referência da UE</button>
+    <div class="sec-title">Horários das refeições</div>
+    <div class="grid2">${DEFAULT_MEAL_TIMES.map((_, i) => `<div><label class="f">${MEALS[i]}</label><input type="time" id="mt_${i}" value="${mealTime(i)}"></div>`).join("")}</div>
+    <div class="note" style="text-align:left;margin:6px 2px 0">Usados pra ordenar a semana planejada. Os mesmos todos os dias.</div>
     <div class="sec-title">Corpo</div>
     <div class="grid2"><div><label class="f">Altura (cm)</label><input type="number" inputmode="decimal" id="hCm" value="${P.heightCm ?? ""}" placeholder="opcional"></div>
     <div><label class="f">Peso meta (kg)</label><input type="number" inputmode="decimal" id="gKg" value="${P.goalKg ?? ""}" placeholder="opcional"></div></div>
@@ -79,6 +82,7 @@ function settingsSheet(){
     S.settings.waterGoal = w && w >= 250 ? Math.round(w) : 2000;
     S.settings.waterStep = s && s >= 50 && s <= 1000 ? Math.round(s) : 250;
     S.profile.heightCm = num($("#hCm").value); S.profile.goalKg = num($("#gKg").value);
+    S.settings.mealTimes = mealTimesOf(DEFAULT_MEAL_TIMES.map((_, i) => $("#mt_" + i).value));
     save(); closeSheet(); renderAll(); toast("Ajustes salvos");
   };
   $("#themeSeg").onclick = e => {

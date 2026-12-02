@@ -2,29 +2,45 @@
 /* =========================================================
    DIÁRIO
    ========================================================= */
-let curDate = today(), showAllNuts = false, nagDismissed = false;
+let curDate = today(), showAllNuts = false, nagDismissed = false, diaryMode = "day";
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const RING_C = 2 * Math.PI * 60, MINI_C = 2 * Math.PI * 21;
 
 function dayEntries(date = curDate){ return S.entries.filter(e => e.date === date).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
 function dateLabel(s){
   const t = today();
-  if (s === t) return "Hoje"; if (s === addDays(t, -1)) return "Ontem";
+  if (s === t) return "Hoje"; if (s === addDays(t, -1)) return "Ontem"; if (s === addDays(t, 1)) return "Amanhã";
   return fmtDay(s, {weekday: "short", day: "numeric", month: "short"});
 }
-const relDay = s => { const l = dateLabel(s); return l === "Hoje" || l === "Ontem" ? l.toLowerCase() : l; };
-function setDate(d){ curDate = d > today() ? today() : d; renderDiary(); }
+const relDay = s => { const l = dateLabel(s); return ["Hoje", "Ontem", "Amanhã"].includes(l) ? l.toLowerCase() : l; };
+const weekStart = s => addDays(s, -((parseYmd(s).getDay() + 6) % 7));
+function setDate(d){ curDate = d > lastDay() ? lastDay() : d; renderDiary(); }
+function setMode(m){ diaryMode = m; window.scrollTo(0, 0); renderDiary(); }
 
 function renderDiary(){
   const byDate = groupByDate(eatenEntries());
   const all = dayEntries(curDate), eaten = all.filter(e => !e.planned), planned = all.filter(e => e.planned);
+  const week = diaryMode === "week", fut = curDate > today();
+  $("#diaryMode").querySelectorAll("button").forEach(b => { const on = b.dataset.mode === diaryMode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $("#dayView").classList.toggle("hidden", week);
+  $("#weekPlan").classList.toggle("hidden", !week);
+  renderStreak();
+  if (week){
+    const mon = weekStart(curDate);
+    $("#dateLabel").textContent = "Semana";
+    $("#dateSub").textContent = `${fmtDay(mon)} – ${fmtDay(addDays(mon, 6))}`;
+    $("#todayBtn").classList.toggle("hidden", mon === weekStart(today()));
+    return renderWeekPlan(mon);
+  }
   $("#dateLabel").textContent = dateLabel(curDate);
   const cyc = cycleInfo(curDate);
-  $("#dateSub").textContent = fmtDay(curDate, {weekday: "long", day: "numeric", month: "long"}) + (cyc && cyc.day <= 120 ? ` · dia ${cyc.day} do ciclo` : "");
+  $("#dateSub").textContent = fmtDay(curDate, {weekday: "long", day: "numeric", month: "long"}) + (fut ? " · planejar" : cyc && cyc.day <= 120 ? ` · dia ${cyc.day} do ciclo` : "");
   $("#todayBtn").classList.toggle("hidden", curDate === today());
-  renderStreak();
+  $("#water").classList.toggle("hidden", fut);
+  $("#habits").classList.toggle("hidden", fut);
   renderWeek(byDate);
-  renderHero(totals(eaten), planned.length ? totals(planned) : null);
+  const live = curDate < today() ? [] : planned, withQty = live.filter(e => !e.vague); // plano vencido não conta
+  renderHero(totals(eaten), withQty.length ? totals(withQty) : null, live.length - withQty.length);
   renderWater();
   renderHabits();
   renderShortcuts();
@@ -87,14 +103,14 @@ function trainSheet(date){
 
 /* ---------- faixa da semana ---------- */
 function renderWeek(byDate){
-  const dow = (parseYmd(curDate).getDay() + 6) % 7, mon = addDays(curDate, -dow), t = today(), g = S.goals.kcal || 2000;
+  const mon = weekStart(curDate), t = today(), g = S.goals.kcal || 2000, end = lastDay();
   let h = `<button class="round sm ghost" id="wkPrev" aria-label="Semana anterior">${icon("left")}</button><div class="days">`;
   for (let i = 0; i < 7; i++){
     const s = addDays(mon, i), items = byDate.get(s) || [], k = totals(items).kcal;
-    const st = !items.length ? "" : k > g * 1.05 ? " over" : " ok";
-    h += `<button class="day${s === curDate ? " on" : ""}${s === t ? " today" : ""}${st}" data-day="${s}"${s > t ? " disabled" : ""}><span>${WEEKDAYS[parseYmd(s).getDay()]}</span><b>${parseYmd(s).getDate()}</b><i></i></button>`;
+    const st = !items.length ? (s > t && S.entries.some(e => e.date === s && e.planned) ? " plan" : "") : k > g * 1.05 ? " over" : " ok";
+    h += `<button class="day${s === curDate ? " on" : ""}${s === t ? " today" : ""}${s > t ? " fut" : ""}${st}" data-day="${s}"${s > end ? " disabled" : ""}><span>${WEEKDAYS[parseYmd(s).getDay()]}</span><b>${parseYmd(s).getDate()}</b><i></i></button>`;
   }
-  h += `</div><button class="round sm ghost" id="wkNext" aria-label="Próxima semana"${addDays(mon, 7) > t ? " disabled" : ""}>${icon("right")}</button>`;
+  h += `</div><button class="round sm ghost" id="wkNext" aria-label="Próxima semana"${addDays(mon, 7) > end ? " disabled" : ""}>${icon("right")}</button>`;
   $("#week").innerHTML = h;
 }
 $("#week").onclick = e => {
@@ -103,8 +119,37 @@ $("#week").onclick = e => {
   if (e.target.closest("#wkNext")) setDate(addDays(curDate, 7));
 };
 
+/* ---------- visão Semana: o que foi comido e o que está planejado, por horário ---------- */
+function renderWeekPlan(mon){
+  const t = today(), g = S.goals.kcal || 2000, end = lastDay();
+  let h = `<div class="wpnav"><button class="round sm ghost" id="wpPrev" aria-label="Semana anterior">${icon("left")}</button><b>${fmtDay(mon)} – ${fmtDay(addDays(mon, 6))}</b><button class="round sm ghost" id="wpNext" aria-label="Próxima semana"${addDays(mon, 7) > end ? " disabled" : ""}>${icon("right")}</button></div>`;
+  for (let i = 0; i < 7; i++){
+    const d = addDays(mon, i), list = dayEntries(d), past = d < t;
+    const eaten = list.filter(e => !e.planned), plan = past ? [] : list.filter(e => e.planned); // plano vencido não conta
+    const vague = plan.filter(e => e.vague).length, k = totals(eaten).kcal + totals(plan.filter(e => !e.vague)).kcal;
+    const head = eaten.length || plan.length ? `${fmt(k, 0)} <small>/ ${fmt(g, 0)} kcal</small>${vague ? `<small> + ${vague} sem quantidade</small>` : ""}` : `<small>${past ? "nada registrado" : "nada planejado"}</small>`;
+    const rows = MEALS.map((m, mi) => {
+      const items = list.filter(e => (e.meal ?? 4) === mi); if (!items.length) return "";
+      return `<button class="wprow" data-wday="${d}"><span class="wptime">${mealTime(mi)}</span><span class="wpmeal">${m}</span><span class="wpitems">${items.map(e =>
+        `<i class="${e.planned ? (past ? "pl stale" : "pl") : ""}">${esc(e.name.split(" · ")[0])}${e.vague ? " <b>?</b>" : ""}</i>`).join(", ")}</span></button>`;
+    }).join("");
+    h += `<div class="card wpday${d === t ? " today" : ""}${past ? " past" : ""}${k > g * 1.05 ? " over" : ""}">
+      <button class="wphead" data-wday="${d}"><b>${WEEKDAYS[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}${d === t ? " · hoje" : ""}</b><span>${head}</span></button>
+      ${rows}${!past && d <= end ? `<button class="linkish wpadd" data-wplan="${d}">${icon("plus")} planejar</button>` : ""}</div>`;
+  }
+  h += `<div class="note">Planejado não conta nas calorias até você tocar em <b>Comi</b> no dia. <b>?</b> = sem quantidade. Toque num dia pra abrir.</div>`;
+  $("#weekPlan").innerHTML = h;
+}
+$("#weekPlan").onclick = e => {
+  if (e.target.closest("#wpPrev")) return setDate(addDays(curDate, -7));
+  if (e.target.closest("#wpNext")) return setDate(addDays(curDate, 7));
+  const p = e.target.closest("[data-wplan]");
+  if (p){ curDate = p.dataset.wplan; pendingMeal = curDate === today() ? mealByHour() : 1; return searchSheet({plan: true}); }
+  const d = e.target.closest("[data-wday]"); if (d){ curDate = d.dataset.wday; setMode("day"); }
+};
+
 /* ---------- hero (anel + macros) ---------- */
-function renderHero(t, plan){
+function renderHero(t, plan, vagueN = 0){
   const G = S.goals, g = G.kcal || 2000, over = t.kcal > g;
   countUp($("#kcalBig"), Math.round(Math.abs(g - t.kcal)));
   $("#kcalLbl").textContent = over ? "kcal acima da meta" : "kcal restantes";
@@ -119,11 +164,12 @@ function renderHero(t, plan){
   // planejado: arco translúcido logo depois do que já foi comido
   const planArc = plan && !over ? clamp((t.kcal + plan.kcal) / g, 0, 1) * RING_C - arc : 0;
   set("segPl", planArc, arc);
-  $("#hPlan").classList.toggle("hidden", !plan);
+  $("#hPlan").classList.toggle("hidden", !plan && !vagueN);
+  const vTxt = vagueN ? `${vagueN} sem quantidade` : "";
   if (plan){
     const left = g - t.kcal - plan.kcal;
-    $("#hPlan").innerHTML = `<i></i><span>Planejado ${fmt(plan.kcal, 0)} kcal · com ele ${left >= 0 ? `sobram <b>${fmt(left, 0)}</b>` : `passa <b>${fmt(-left, 0)}</b>`} · prot ${fmt(t.prot + plan.prot, 0)}/${fmt(G.prot, 0)} g</span>`;
-  }
+    $("#hPlan").innerHTML = `<i></i><span>Planejado ${fmt(plan.kcal, 0)} kcal · com ele ${left >= 0 ? `sobram <b>${fmt(left, 0)}</b>` : `passa <b>${fmt(-left, 0)}</b>`} · prot ${fmt(t.prot + plan.prot, 0)}/${fmt(G.prot, 0)} g${vTxt ? ` · + ${vTxt}` : ""}</span>`;
+  } else if (vagueN) $("#hPlan").innerHTML = `<i></i><span>${vagueN === 1 ? "1 planejado" : `${vagueN} planejados`} sem quantidade: ainda não dá pra somar</span>`;
   if (over || !sum){ set("segK", over ? RING_C : arc, 0); for (const [id] of parts) set(id, 0, 0); }
   else {
     set("segK", 0, 0);
@@ -150,7 +196,7 @@ $("#moreNuts").onclick = () => { showAllNuts = !showAllNuts; renderDiary(); };
   h.addEventListener("touchend", e => {
     if (!st) return; const dx = e.changedTouches[0].clientX - st.x, dy = e.changedTouches[0].clientY - st.y; st = null;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .6) return;
-    if (dx > 0) setDate(addDays(curDate, -1)); else if (curDate < today()) setDate(addDays(curDate, 1));
+    if (dx > 0) setDate(addDays(curDate, -1)); else if (curDate < lastDay()) setDate(addDays(curDate, 1));
     buzz(8);
   });
 })();
@@ -203,12 +249,19 @@ $("#shortcuts").onclick = e => {
 function renderMeals(list, byDate){
   if (!list.length){
     const y = addDays(curDate, -1), yl = byDate.get(y) || [];
+    if (curDate > today()){
+      $("#dayEmpty").innerHTML = `<div class="card empty-day"><b>Nada planejado pra ${esc(relDay(curDate))}</b>
+        <span>Planeje com ou sem quantidade: “arroz e frango” já serve. Nada aqui conta nas calorias até você tocar em Comi.</span>
+        <div class="row"><button class="btn sec" id="emptyPlan">${icon("cal")} Planejar</button></div></div>`;
+      $("#emptyPlan").onclick = () => searchSheet();
+    } else {
     $("#dayEmpty").innerHTML = `<div class="card empty-day"><svg class="ill" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="62" rx="44" ry="9" fill="var(--soft)"/><circle cx="60" cy="40" r="28" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><circle cx="60" cy="40" r="18" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 5"/><path d="M22 18v26M18 18v10a4 4 0 0 0 8 0V18M98 18c-5 4-6 12-6 18h6v14" fill="none" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/><circle cx="84" cy="22" r="5" fill="var(--lime)"/><circle cx="36" cy="64" r="3" fill="var(--carb)"/></svg>
       <b>${curDate === today() ? "Seu dia está em branco" : "Nada registrado nesse dia"}</b>
       <span>Escaneie um código de barras, busque um alimento${yl.length ? ` ou repita o que comeu ${relDay(y)}` : ""}.</span>
       <div class="row">${yl.length ? `<button class="btn sec" id="copyDay">${icon("copy")} Repetir ${relDay(y)} · ${fmt(totals(yl).kcal, 0)} kcal</button>` : `<button class="btn sec" id="emptyScan">${icon("scan")} Escanear</button>`}</div></div>`;
     if ($("#copyDay")) $("#copyDay").onclick = () => copyEntries(yl, curDate);
     if ($("#emptyScan")) $("#emptyScan").onclick = () => startScanner();
+    }
   } else $("#dayEmpty").innerHTML = "";
   const byMeal = MEALS.map(() => []);
   for (const e of list) byMeal[e.meal ?? 4].push(e);
@@ -217,30 +270,40 @@ function renderMeals(list, byDate){
     if (!items.length && i === 4) return "";
     const t = totals(items.filter(e => !e.planned)), np = items.filter(e => e.planned).length;
     return `<div class="meal card${items.length ? "" : " is-empty"}" style="--mc:var(${MEAL_COLORS[i]})">
-      <div class="mh"><div class="mi">${icon(MEAL_ICONS[i])}</div><div class="mt"><b>${m}</b><small>${items.length > np ? `${fmt(t.kcal, 0)} kcal · P ${fmt(t.prot, 0)} · C ${fmt(t.carb, 0)} · G ${fmt(t.gord, 0)}` : np ? "só planejado" : "nada ainda"}${np && items.length > np ? ` · ${np}&nbsp;planejado${np > 1 ? "s" : ""}` : ""}</small></div>
-      <button class="round sm ghost" data-more="${i}" aria-label="Opções de ${m}">${icon("more")}</button><button class="round sm addm" data-meal="${i}" aria-label="Adicionar em ${m}">${icon("plus")}</button></div>
+      <div class="mh"><div class="mi">${icon(MEAL_ICONS[i])}</div><div class="mt"><b>${m}${mealTime(i) ? ` <span class="mtime">${mealTime(i)}</span>` : ""}</b><small>${items.length > np ? `${fmt(t.kcal, 0)} kcal · P ${fmt(t.prot, 0)} · C ${fmt(t.carb, 0)} · G ${fmt(t.gord, 0)}` : np ? "só planejado" : "nada ainda"}${np && items.length > np ? ` · ${np}&nbsp;planejado${np > 1 ? "s" : ""}` : ""}</small></div>
+      <button class="round sm ghost" data-more="${i}" aria-label="Opções de ${m}">${icon("more")}</button><button class="round sm addm" data-meal="${i}" aria-label="${curDate > today() ? "Planejar" : "Adicionar"} em ${m}">${icon("plus")}</button></div>
       ${items.length ? `<div class="entries">${items.map(entryRow).join("")}</div>` : ""}</div>`;
   }).join("");
 }
 const freshIds = new Set(); // entradas que acabaram de chegar pela sincronização (piscam uma vez)
 function entryRow(e){
   const p = e.productId ? getProduct(e.productId) : null;
-  const amount = e.quick || e.grams == null ? "adição rápida" : `${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}`;
-  const tags = (e.planned ? `<span class="tag plan">planejado</span>` : "") + (e.by === "claude" ? `<span class="tag ai">via Claude</span>` : "");
+  const amount = e.vague ? "sem quantidade" : e.quick || e.grams == null ? "adição rápida" : `${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}`;
+  const stale = e.planned && e.date < today();
+  const tags = (e.planned ? `<span class="tag plan">${stale ? "não confirmado" : "planejado"}</span>` : "") + (e.by === "claude" ? `<span class="tag ai">via Claude</span>` : "");
   const fresh = freshIds.has(e.id); if (fresh) freshIds.delete(e.id);
-  return `<div class="entry${e.planned ? " planned" : ""}${fresh ? " fresh" : ""}" data-eid="${esc(e.id)}">${e.quick ? `<div class="thumb">${icon("bolt")}</div>` : thumb(p)}<div class="nm"><div>${esc(e.name)}</div><div>${tags}${amount} · P ${fmt(e.n?.prot)} · C ${fmt(e.n?.carb)} · G ${fmt(e.n?.gord)}</div></div>`
-    + (e.planned ? `<button class="ate" data-ate="${esc(e.id)}">${icon("check")}Comi</button>` : "")
-    + `<div class="k">${e.est ? `<i class="est" title="valor estimado">≈</i>` : ""}${fmt(e.n?.kcal, 0)}<small> kcal</small></div></div>`;
+  return `<div class="entry${e.planned ? " planned" : ""}${stale ? " stale" : ""}${fresh ? " fresh" : ""}" data-eid="${esc(e.id)}">${e.vague ? `<div class="thumb">${icon("cal")}</div>` : e.quick ? `<div class="thumb">${icon("bolt")}</div>` : thumb(p)}<div class="nm"><div>${esc(e.name)}</div><div>${tags}${amount}${e.vague ? "" : ` · P ${fmt(e.n?.prot)} · C ${fmt(e.n?.carb)} · G ${fmt(e.n?.gord)}`}</div></div>`
+    + (e.planned && e.date <= today() ? `<button class="ate" data-ate="${esc(e.id)}">${icon("check")}Comi</button>` : "")
+    + `<div class="k">${e.vague ? "?" : `${e.est ? `<i class="est" title="valor estimado">≈</i>` : ""}${fmt(e.n?.kcal, 0)}`}<small> kcal</small></div></div>`;
 }
 /** confirma um planejado: produto → abre a porção pra ajustar o peso; rápido → confirma direto */
 function confirmPlanned(eid){
   const e = S.entries.find(x => x.id === eid); if (!e) return;
+  if (e.vague) return eatPlan(e);
   const p = e.productId ? getProduct(e.productId) : null;
   if (p && e.grams) return editEntrySheet(eid, {confirm: true});
   const bh = habitDay(e.date), bs = streaks(loggedDates()).cur;
   delete e.planned; e.createdAt = Date.now();
-  save(); buzz(); renderAll(); toast("Confirmado · " + MEALS[e.meal ?? 4], {label: "Desfazer", fn: () => { e.planned = true; save(); renderAll(); }});
+  save(); buzz(); renderAll(); toast("Confirmado · " + MEALS[e.meal ?? 4], {label: "Desfazer", fn: () => replan(eid)});
   habitCheck(e.date, bh, bs);
+}
+/** desfaz um "Comi": busca pelo id (o objeto pode ter sido trocado por uma sincronização) */
+function replan(eid){ const x = S.entries.find(y => y.id === eid); if (x){ x.planned = true; save(); renderAll(); } }
+/** "Comi" num planejado sem quantidade: lança os alimentos de verdade; o primeiro tira o plano */
+function eatPlan(e){
+  curDate = e.date; pendingMeal = e.meal ?? 1;
+  searchSheet({eat: e});
+  pendingPlan = e.id;
 }
 $("#meals").onclick = e => {
   const add = e.target.closest("[data-meal]"); if (add){ pendingMeal = +add.dataset.meal; return searchSheet(); }
@@ -249,33 +312,35 @@ $("#meals").onclick = e => {
   const row = e.target.closest("[data-eid]"); if (row) editEntrySheet(row.dataset.eid);
 };
 function copyEntries(list, date, meal){
-  const now = Date.now();
-  addEntries(list.map((e, i) => ({...e, id: uid(), createdAt: now + i, date, meal: meal ?? e.meal})), `${list.length} ${list.length === 1 ? "item copiado" : "itens copiados"}`);
+  const now = Date.now(), plan = isPlanning(date);
+  addEntries(list.map((e, i) => ({...e, id: uid(), createdAt: now + i, date, meal: meal ?? e.meal, ...(plan ? {planned: true} : {})})), `${list.length} ${list.length === 1 ? "item" : "itens"} ${plan ? "planejado" : "copiado"}${list.length === 1 ? "" : "s"}`);
 }
 function mealMenu(i){
   const items = dayEntries().filter(e => e.meal === i), y = addDays(curDate, -1), yItems = dayEntries(y).filter(e => e.meal === i);
+  const fut = curDate > today();
   const acts = [
-    {icon: "search", label: "Buscar alimento", fn: () => { searchSheet(); pendingMeal = i; }},
-    {icon: "bolt", label: "Adição rápida", sub: "só as calorias, sem produto", fn: () => quickSheet({meal: i})},
+    {icon: "search", label: fut ? "Planejar alimento" : "Buscar alimento", sub: fut ? "com ou sem quantidade" : "", fn: () => { pendingMeal = i; searchSheet(); }},
+    {icon: "bolt", label: fut ? "Planejar só as calorias" : "Adição rápida", sub: "só as calorias, sem produto", fn: () => quickSheet({meal: i})},
   ];
-  if (yItems.length) acts.push({icon: "copy", label: `Copiar de ${relDay(y)}`, sub: `${yItems.length} ${yItems.length === 1 ? "item" : "itens"} · ${fmt(totals(yItems).kcal, 0)} kcal`, fn: () => copyEntries(yItems, curDate, i)});
+  if (!fut) acts.push({icon: "cal", label: "Planejar", sub: "com ou sem quantidade, ainda não comi", fn: () => { pendingMeal = i; searchSheet({plan: true}); }});
+  if (yItems.length) acts.push({icon: "copy", label: `${fut ? "Planejar igual a" : "Copiar de"} ${relDay(y)}`, sub: `${yItems.length} ${yItems.length === 1 ? "item" : "itens"} · ${fmt(totals(yItems).kcal, 0)} kcal`, fn: () => copyEntries(yItems, curDate, i)});
   if (items.length) acts.push({icon: "layers", label: "Salvar como combo", sub: "pra adicionar tudo com um toque", fn: () => saveComboSheet(curDate, i)});
   if (items.length) acts.push({icon: "trash", label: "Limpar refeição", danger: true, fn: () => removeEntries(items.map(e => e.id), `${MEALS[i]} limpo`)});
   actionSheet(MEALS[i], acts, dateLabel(curDate));
 }
 
 /* ---------- adição rápida (só kcal/macros) ---------- */
-function quickSheet({entry, meal} = {}){
-  const e = entry;
+function quickSheet({entry, meal, name} = {}){
+  const e = entry, planning = !e && isPlanning(curDate);
   let m = e?.meal ?? meal ?? pendingMeal ?? (curDate === today() ? mealByHour() : 1);
   const v = k => e?.n?.[k] != null ? Math.round(e.n[k] * 10) / 10 : "";
-  openSheet(`<h2>${e ? "Editar registro" : "Adição rápida"}</h2><div class="sub">${e ? `Registro sem produto vinculado${e.grams ? ` · ${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}` : ""}${e.est ? " · valores estimados" : ""}${e.by === "claude" ? " · lançado pelo Claude" : ""}.` : "Pra quando você só sabe as calorias: restaurante, algo que comeu fora…"}</div>
-    <label class="f">O que foi? (opcional)</label><input type="text" id="qName" value="${esc(e?.name || "")}" placeholder="ex: Almoço no restaurante">
+  openSheet(`<h2>${e ? "Editar registro" : planning ? `Planejar · ${esc(dateLabel(curDate))}` : "Adição rápida"}</h2><div class="sub">${e ? `Registro sem produto vinculado${e.grams ? ` · ${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}` : ""}${e.est ? " · valores estimados" : ""}${e.by === "claude" ? " · lançado pelo Claude" : ""}.` : planning ? "Só as calorias. Não conta até você tocar em Comi no dia." : "Pra quando você só sabe as calorias: restaurante, algo que comeu fora…"}</div>
+    <label class="f">O que foi? (opcional)</label><input type="text" id="qName" value="${esc(e?.name || name || "")}" placeholder="ex: Almoço no restaurante">
     <label class="f">Calorias</label><div class="grams"><input type="number" inputmode="decimal" id="qK" value="${v("kcal")}" placeholder="0"><span class="u">kcal</span></div>
     <div class="grid3">${[["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) => `<div><label class="f">${l} (g)</label><input type="number" inputmode="decimal" id="q_${k}" value="${v(k)}" placeholder="opcional"></div>`).join("")}</div>
     <label class="f">Refeição</label>
     <div class="quick" id="mealPick">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === m ? "on" : ""}">${x}</button>`).join("")}</div>
-    <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="qSave">${e ? "Salvar" : "Adicionar"}</button></div>
+    <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="qSave">${e ? "Salvar" : planning ? "Planejar" : "Adicionar"}</button></div>
     ${e ? `<div class="row three"><button class="btn sec" id="dupE">${icon("copy")} Duplicar</button>${e.date !== today() ? `<button class="btn sec" id="todayE">${icon("plus")} Pra hoje</button>` : ""}<button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>` : ""}`);
   if (!e) setTimeout(() => $("#qK")?.focus(), 60);
   $("#mealPick").onclick = ev => { const b = ev.target.closest("[data-m]"); if (!b) return; m = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
@@ -285,13 +350,15 @@ function quickSheet({entry, meal} = {}){
     for (const k of ["prot", "carb", "gord"]) n[k] = num($("#q_" + k).value);
     const name = $("#qName").value.trim() || "Adição rápida";
     if (e){
+      const cur = S.entries.find(x => x.id === e.id); // busca de novo: uma sincronização pode ter trocado o objeto
+      if (!cur){ closeSheet(); return toast("Esse registro foi apagado em outro aparelho"); }
       const r = x => x == null ? null : Math.round(x * 10) / 10;
-      const changed = ["kcal", "prot", "carb", "gord"].some(k => r(n[k]) !== r(e.n?.[k]));
-      Object.assign(e, {name, meal: m}); // peso, unidade e os outros nutrientes ficam como estavam
-      if (changed){ e.n = n; delete e.est; }
+      const changed = ["kcal", "prot", "carb", "gord"].some(k => r(n[k]) !== r(cur.n?.[k]));
+      Object.assign(cur, {name, meal: m}); // peso, unidade e os outros nutrientes ficam como estavam
+      if (changed){ cur.n = n; delete cur.est; }
       save(); closeSheet(); renderAll(); toast("Salvo"); return;
     }
-    addEntries([{name, grams: null, unit: "", meal: m, n, quick: true, id: uid(), createdAt: Date.now(), date: curDate}], `Adicionado · ${MEALS[m]}`);
+    addEntries([{name, grams: null, unit: "", meal: m, n, quick: true, id: uid(), createdAt: Date.now(), date: curDate, ...(planning ? {planned: true} : {})}], `${planning ? "Planejado" : "Adicionado"} · ${MEALS[m]}`);
   };
   if (e) entryExtras(e);
 }
@@ -311,8 +378,9 @@ function renderNag(){
 $("#searchBtn").onclick = () => searchSheet();
 $("#quickBtn").onclick = () => quickSheet();
 $("#todayBtn").onclick = () => setDate(today());
+$("#diaryMode").onclick = e => { const b = e.target.closest("[data-mode]"); if (b && b.dataset.mode !== diaryMode) setMode(b.dataset.mode); };
 $("#dateBtn").onclick = () => {
-  const i = $("#datePick"); i.max = today(); i.value = curDate;
+  const i = $("#datePick"); i.max = lastDay(); i.value = curDate;
   try { i.showPicker(); } catch { i.click(); }
 };
 $("#datePick").onchange = e => { if (e.target.value) setDate(e.target.value); };

@@ -81,6 +81,11 @@
       </div>
     </header>
 
+    <div class="seg sm dmode" id="diaryMode"><button data-mode="day" class="on" aria-pressed="true">Dia</button><button data-mode="week" aria-pressed="false">Semana</button></div>
+
+    <div id="weekPlan" class="hidden"></div>
+
+    <div id="dayView">
     <div class="week" id="week"></div>
 
     <button class="searchbar" id="searchBtn"><svg class="ic"><use href="#i-search"/></svg><span>Buscar alimento, marca, receita…</span></button>
@@ -121,6 +126,7 @@
     <div id="dayEmpty"></div>
     <div id="meals"></div>
     <div id="nag"></div>
+    </div>
   </section>
 
   <!-- ===== PROGRESSO ===== -->

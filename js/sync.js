@@ -34,41 +34,11 @@ function serializeDoc(doc){
   return `{\n${parts.join(",\n")}\n}\n`;
 }
 
-/* ---------- junção em 3 vias ---------- */
-const jstr = v => v === undefined ? undefined : JSON.stringify(v);
-function merge3(b = {}, l = {}, r = {}, prefer = "local"){
-  const out = {};
-  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])){
-    const bv = jstr(b[k]), lv = jstr(l[k]), rv = jstr(r[k]);
-    let v;
-    if (lv === rv) v = l[k];
-    else if (lv === bv) v = r[k];          // só o remoto mudou (ou apagou)
-    else if (rv === bv) v = l[k];          // só aqui mudou (ou apagou)
-    else if (l[k] === undefined) v = r[k]; // apagado de um lado, editado do outro: a edição ganha
-    else if (r[k] === undefined) v = l[k];
-    else v = prefer === "remote" ? r[k] : l[k];
-    if (v !== undefined) out[k] = v;
-  }
-  return out;
-}
-const byKey = (list, f) => Object.fromEntries((list || []).map(x => [f(x), x]));
-const entryKey = e => e.id || "~" + JSON.stringify(e);
-function mergeDocs(b, l, r, prefer){
-  b = b || {};
-  const lists = {entries: entryKey, weights: w => w.date, periods: p => p.start, combos: c => c.id || "~" + JSON.stringify(c)};
-  const out = {};
-  for (const [k, f] of Object.entries(lists)) out[k] = Object.values(merge3(byKey(b[k], f), byKey(l[k], f), byKey(r[k], f), prefer));
-  for (const k of ["products", "water", "train", "goals", "profile", "settings"]) out[k] = merge3(b[k], l[k], r[k], prefer);
-  out.entries.sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0));
-  out.weights.sort((x, y) => x.date.localeCompare(y.date));
-  out.periods.sort((x, y) => x.start.localeCompare(y.start));
-  return out;
-}
 function applyDoc(doc){
   const n = normalize({...doc, settings: {...doc.settings, ...Object.fromEntries(LOCAL_ONLY.map(k => [k, S.settings[k]]))}});
   const changed = jstr(toDoc(n)) !== jstr(toDoc(S));
   S = n;
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+  try { writeLocal(); } catch {}
   return changed;
 }
 
@@ -124,30 +94,104 @@ function loadBase(){ try { return JSON.parse(localStorage.getItem(BASE_KEY)) || 
 function saveBase(doc){ try { localStorage.setItem(BASE_KEY, JSON.stringify(doc)); } catch {} }
 function setSyncState(s){ syncState = s; document.documentElement.dataset.sync = s; const el = $("#syncStatus"); if (el) el.innerHTML = syncStatusHTML(); }
 
+/* ---------- trava: não apaga muita coisa do GitHub sem perguntar ----------
+   Conta o que a junção tiraria do arquivo remoto e não foi apagado de propósito
+   neste navegador (ex.: uma aba antiga que não conhecia os itens novos). */
+const MASS_MAX = 5, MASS_PCT = 0.2;
+let syncBlocked = null; // {R, gone}: sincronização parada esperando a pessoa decidir
+function unexplainedRemovals(R, M){
+  const keep = itemKeys(M), marks = deletedMarks();
+  return [...itemKeys(R)].filter(k => !keep.has(k) && !marks[k]);
+}
+function tooMany(R, gone){
+  if (gone.length > MASS_MAX) return true;
+  const per = {}; for (const k of gone){ const l = k.slice(0, k.indexOf(":")); per[l] = (per[l] || 0) + 1; }
+  return Object.entries(per).some(([l, n]) => { const total = l === "products" ? Object.keys(R.products).length : R[l].length; return total >= 10 && n / total > MASS_PCT; });
+}
+function findItem(R, k){
+  const i = k.indexOf(":"), list = k.slice(0, i), id = k.slice(i + 1);
+  if (list === "products") return {list, item: R.products[id], id};
+  return {list, item: R[list].find(x => LIST_KEYS[list](x) === id), id};
+}
+function describeItem(R, k){
+  const {list, item, id} = findItem(R, k); if (!item) return k;
+  if (list === "entries") return `${fmtDay(item.date)} · ${item.name}${item.planned ? " (planejado)" : ""}`;
+  if (list === "products") return `Produto: ${item.name || id}`;
+  if (list === "weights") return `Peso ${fmtDay(item.date)}: ${fmt(item.kg, 1)} kg`;
+  if (list === "periods") return `Menstruação de ${fmtDay(item.start)}`;
+  return `Combo: ${item.name}`;
+}
+function blockedSheet(){
+  const b = syncBlocked; if (!b) return;
+  openSheet(`<h2>Sincronização parada</h2>
+    <div class="warnbox">Esta tela ia apagar <b>${b.gone.length} itens</b> do GitHub que você não apagou aqui. Isso costuma ser uma aba ou um aparelho com dados antigos.</div>
+    <div class="card flat">${b.gone.slice(0, 30).map(k => `<div class="ing"><div class="nm"><div>${esc(describeItem(b.R, k))}</div></div></div>`).join("")}${b.gone.length > 30 ? `<div class="note">e mais ${b.gone.length - 30}…</div>` : ""}</div>
+    <div class="row"><button class="btn sec warn-t" id="sbDel">Apagar mesmo</button><button class="btn" id="sbKeep">Manter tudo</button></div>
+    <div class="note">“Manter tudo” traz esses itens de volta do GitHub para cá. Nada é apagado.</div>`);
+  $("#sbKeep").onclick = () => {
+    for (const k of b.gone){
+      const {list, item, id} = findItem(b.R, k); if (!item) continue;
+      if (list === "products") S.products[id] = item;
+      else if (!S[list].some(x => LIST_KEYS[list](x) === id)) S[list].push(item);
+    }
+    syncBlocked = null; save(); closeSheet(); renderAll(); syncNow({manual: true});
+  };
+  $("#sbDel").onclick = () => { markDeleted(b.gone); syncBlocked = null; closeSheet(); syncNow({manual: true}); };
+}
+
+const HAS_LOCKS = !!navigator.locks?.request;
 async function syncNow({manual = false} = {}){
-  const c = syncCfg(); if (!syncReady()) return false;
+  if (!syncReady()) return false;
   if (syncBusy){ syncAgain = true; return false; }
+  if (syncBlocked && !manual) return false; // esperando a pessoa decidir
   if (!navigator.onLine){ setSyncState("offline"); if (manual) toast("Sem internet. Sincronizo quando voltar."); return false; }
   syncBusy = true; setSyncState("busy");
   let ok = false;
   try {
+    // uma aba por vez: as outras esperam e depois juntam o resultado
+    ok = HAS_LOCKS ? await navigator.locks.request("meudia-sync", () => syncRun(manual)) : await syncRun(manual);
+  } finally {
+    syncBusy = false;
+    setSyncState(ok ? "ok" : syncBlocked ? "error" : navigator.onLine ? "error" : "offline");
+    if (syncAgain){ syncAgain = false; syncSoon(300); }
+  }
+  return ok;
+}
+async function syncRun(manual){
+  const c = syncCfg(); if (!syncReady()) return false;
+  let ok = false;
+  try {
     for (let attempt = 0; attempt < 4 && !ok; attempt++){
       const remote = await ghGet(c);
-      const base = loadBase(), L0 = toDoc(S);
+      // recarrega antes de juntar: se outra aba gravou, esta não sobe dados velhos
+      if (refreshFromStorage() && typeof renderAll === "function") renderAll();
+      const base = loadBase(), L0 = structuredClone(toDoc(S)); // cópia: cliques durante o envio não mexem nela
       const R = remote.doc ? toDoc(normalize(remote.doc)) : null;
       // 1ª vez neste aparelho: junta tudo; em conflito de metas/perfil, vale quem tem mais registros
       const prefer = base ? "local" : (R && R.entries.length >= L0.entries.length ? "remote" : "local");
       const M = R ? mergeDocs(base, L0, R, prefer) : L0;
+      if (R){
+        const gone = unexplainedRemovals(R, M);
+        if (gone.length && tooMany(R, gone)){
+          const first = !syncBlocked;
+          syncBlocked = {R, gone};
+          setSyncCfg({...syncCfg(), lastError: `parada: ia apagar ${gone.length} itens do GitHub`});
+          if (!sheetOpen || manual) blockedSheet();
+          else if (first) toast(`Sincronização parada: ia apagar ${gone.length} itens`, {label: "Ver", fn: blockedSheet});
+          return false;
+        }
+      }
       let sha = remote.sha;
       if (!R || jstr(M) !== jstr(R)){
         const res = await ghPut(c, serializeDoc(M), sha, `Meu Dia: sincronizado pelo app (${navigator.userAgentData?.mobile || /Mobi/.test(navigator.userAgent) ? "celular" : "computador"})`);
         if (res.conflict) continue; // alguém salvou no meio: tenta de novo com a versão nova
         sha = res.sha;
       }
+      refreshFromStorage("local"); // outra aba pode ter gravado durante o envio
       const now = toDoc(S); // mudanças feitas aqui enquanto sincronizava não se perdem
       const known = new Set([...L0.entries, ...(base?.entries || [])].map(entryKey));
       const arrived = R ? M.entries.filter(e => !known.has(entryKey(e))) : [];
-      const changed = applyDoc(jstr(now) === jstr(L0) ? M : mergeDocs(L0, now, M, "local"));
+      const changed = applyDoc(mergeDocs(L0, now, M, "local"));
       saveBase(M);
       if (arrived.length && base){ // na 1ª sincronização de um aparelho tudo é "novo": não avisa
         for (const e of arrived) freshIds.add(e.id);
@@ -165,10 +209,6 @@ async function syncNow({manual = false} = {}){
     const had = syncCfg()?.lastError;
     setSyncCfg({...syncCfg(), lastError: msg});
     if (manual || !had) toast("Sincronização falhou: " + msg);
-  } finally {
-    syncBusy = false;
-    setSyncState(ok ? "ok" : navigator.onLine ? "error" : "offline");
-    if (syncAgain){ syncAgain = false; syncSoon(300); }
   }
   return ok;
 }
@@ -181,6 +221,7 @@ function syncStatusHTML(){
   const c = syncCfg();
   if (!syncReady()) return "Desligada. Os dados ficam só neste aparelho.";
   if (syncState === "busy") return "Sincronizando…";
+  if (syncBlocked) return `<span class="warn-t">Parada: ia apagar ${syncBlocked.gone.length} itens do GitHub. Toque em Sincronizar agora pra ver.</span>`;
   if (c.lastError) return `<span class="warn-t">Falhou: ${esc(c.lastError)}</span>`;
   if (syncState === "offline") return "Sem internet. Sincronizo quando voltar.";
   return c.lastSync ? `Sincronizado ${ago(c.lastSync)} com <b>${esc(c.owner)}/${esc(c.repo)}</b>` : "Conectado, ainda não sincronizou.";

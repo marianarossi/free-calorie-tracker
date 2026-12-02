@@ -63,7 +63,9 @@ function periodSheet(kind){
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today()) return toast("Escolha uma data até hoje");
     if (kind === "end"){
       if (d < op.start) return toast("O fim não pode ser antes do início");
-      op.end = d;
+      const cur = S.periods.find(p => p.start === op.start); // busca de novo: uma sincronização pode ter trocado o objeto
+      if (!cur){ closeSheet(); return toast("Esse registro foi apagado em outro aparelho"); }
+      cur.end = d;
     } else {
       if (S.periods.some(p => p.start <= d && d <= periodEnd(p))) return toast("Essa data já está dentro de uma menstruação registrada");
       const prev = periodsSorted().filter(p => p.start < d).at(-1);
