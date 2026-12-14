@@ -168,29 +168,45 @@ function donut(parts){
   for (const [v, c] of parts){ const len = v / sum * C; if (len > 0) h += `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(${c})" stroke-width="16" stroke-dasharray="${Math.max(0, len - 2)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; }
   return `<svg class="donut" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${h}</g></svg>`;
 }
-/** gasto real ≈ média ingerida − variação de peso (tendência) × 7700 kcal/kg */
+/* Gasto real ≈ média ingerida − tendência do peso × 7700 kcal/kg.
+   Fica de fora: as primeiras semanas depois da 1ª pesagem (perde-se muita água e glicogênio, o que faria o gasto
+   parecer bem maior) e os dias em que boa parte das calorias foi estimada (≈), que não são confiáveis. */
+const TDEE_SKIP_START = 14, TDEE_EST_MAX = 0.5;
+function estShare(list){
+  const k = totals(list).kcal; if (!(k > 0)) return 0;
+  return list.reduce((s, e) => s + (e.est ? num(e.n?.kcal) || 0 : 0), 0) / k;
+}
 function tdeeHTML(byDate){
-  const t = today(), to = addDays(t, -1), from = addDays(t, -TDEE_WINDOW);
-  const days = Array.from({length: TDEE_WINDOW}, (_, i) => addDays(from, i));
-  const logged = days.filter(d => (byDate.get(d) || []).length);
-  const ws = weightsSorted(), inWin = ws.filter(w => w.date >= from && w.date <= t);
+  const t = today(), ws = weightsSorted();
+  const skipUntil = ws.length ? addDays(ws[0].date, TDEE_SKIP_START) : null;
+  let from = addDays(t, -TDEE_WINDOW); const skipping = skipUntil && skipUntil > from; if (skipping) from = skipUntil;
+  const days = []; for (let d = from; d < t; d = addDays(d, 1)) days.push(d); // até ontem
+  const withFood = days.filter(d => (byDate.get(d) || []).length);
+  const estDays = withFood.filter(d => estShare(byDate.get(d)) >= TDEE_EST_MAX);
+  const logged = withFood.filter(d => !estDays.includes(d));
+  const inWin = ws.filter(w => w.date >= from && w.date <= t);
   const span = inWin.length ? daysBetween(inWin[0].date, inWin[inWin.length - 1].date) : 0;
   const formula = formulaTDEE();
   const fTxt = formula ? `<div class="note" style="text-align:left;margin:8px 0 0">Pela fórmula (Mifflin-St Jeor × atividade): <b>${fmt(formula, 0)} kcal/dia</b>.</div>` : "";
+  const out = [];
+  if (skipping) out.push(`as 2 primeiras semanas (até ${fmtDay(addDays(skipUntil, -1))}), quando a perda é muito de água`);
+  if (estDays.length) out.push(`${estDays.length} ${estDays.length === 1 ? "dia" : "dias"} com metade ou mais das calorias estimadas (≈)`);
+  const outTxt = out.length ? `<div class="note" style="text-align:left;margin:6px 0 0">Ficam de fora da conta: ${out.join(" e ")}.</div>` : "";
   const head = `<div class="ph">${icon("flame")}<div><b>Gasto real estimado</b><span>cruza o que você comeu com a tendência do peso nas últimas 4 semanas</span></div></div>`;
   if (logged.length < 10 || inWin.length < 2 || span < 10){
     const ck = (ok, txt) => `<li class="${ok ? "ok" : ""}">${icon(ok ? "check" : "x")}${txt}</li>`;
-    return head + `<ul class="checks">${ck(logged.length >= 10, `Dias com comida registrada: <b>${logged.length}/10</b>`)}${ck(inWin.length >= 2, `Pesagens nas últimas 4 semanas: <b>${inWin.length}/2</b>`)}${ck(span >= 10, `Pesagens cobrindo pelo menos 10 dias: <b>${span}/10</b>`)}</ul>` + fTxt;
+    return head + `<ul class="checks">${ck(logged.length >= 10, `Dias com comida registrada${estDays.length ? " (sem os estimados)" : ""}: <b>${logged.length}/10</b>`)}${ck(inWin.length >= 2, `Pesagens ${skipping ? `desde ${fmtDay(skipUntil)}` : "nas últimas 4 semanas"}: <b>${inWin.length}/2</b>`)}${ck(span >= 10, `Pesagens cobrindo pelo menos 10 dias: <b>${span}/10</b>`)}</ul>` + outTxt + fTxt;
   }
   const intake = logged.reduce((s, d) => s + totals(byDate.get(d)).kcal, 0) / logged.length;
-  const tr = weightTrend(ws, TDEE_WINDOW, inWin[inWin.length - 1].date);
+  const last = inWin[inWin.length - 1].date;
+  const tr = weightTrend(inWin, daysBetween(from, last), last); // média móvel só com as pesagens da janela
   const slope = tr ? tr.slope : (inWin[inWin.length - 1].kg - inWin[0].kg) / span;
   const tdee = intake - slope * KCAL_PER_KG;
-  if (tdee < 1000 || tdee > 5000) return head + `<div class="warnbox">A conta deu ${fmt(tdee, 0)} kcal/dia, o que não parece real. Provavelmente faltam itens nos dias registrados.</div>` + fTxt;
+  if (tdee < 1000 || tdee > 5000) return head + `<div class="warnbox">A conta deu ${fmt(tdee, 0)} kcal/dia, o que não parece real. Provavelmente faltam itens nos dias registrados.</div>` + outTxt + fTxt;
   const rate = num(S.profile.rateKg) || 0, suggest = Math.round((tdee + rate * KCAL_PER_KG / 7) / 10) * 10;
   return head + `<div class="tdee"><b>${fmt(tdee, 0)}</b><span>kcal/dia</span></div>
     <div class="sub" style="margin:0">Você comeu em média <b>${fmt(intake, 0)} kcal</b> em ${logged.length} dias e o peso ${Math.abs(slope * 7) < 0.05 ? "ficou estável" : `${slope < 0 ? "caiu" : "subiu"} <b>${fmt(Math.abs(slope * 7), 2)} kg/sem</b>`}.</div>
-    ${fTxt}<div class="note" style="text-align:left;margin:6px 0 0">É uma estimativa: só fica boa se você registra tudo que come.</div>
+    ${outTxt}${fTxt}<div class="note" style="text-align:left;margin:6px 0 0">É uma estimativa: só fica boa se você registra tudo que come.</div>
     ${Math.abs(suggest - (S.goals.kcal || 0)) >= 50 ? `<button class="btn sec full" id="tdeeUse" data-v="${suggest}" style="margin-top:10px">${icon("target")} Ajustar meta pra ${fmt(suggest, 0)} kcal ${rate ? `(${rate > 0 ? "+" : ""}${fmt(rate, 2)} kg/sem)` : "(manter)"}</button>` : ""}`;
 }
 $("#pRange").onclick = e => { const r = e.target.closest("[data-r]"); if (r){ pRange = +r.dataset.r; renderProgress(); } };
