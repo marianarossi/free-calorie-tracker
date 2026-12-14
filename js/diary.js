@@ -38,11 +38,13 @@ function renderDiary(){
   $("#todayBtn").classList.toggle("hidden", curDate === today());
   $("#water").classList.toggle("hidden", fut);
   $("#habits").classList.toggle("hidden", fut);
+  $("#health").classList.toggle("hidden", fut);
   renderWeek(byDate);
   const live = curDate < today() ? [] : planned, withQty = live.filter(e => !e.vague); // plano vencido não conta
   renderHero(totals(eaten), withQty.length ? totals(withQty) : null, live.length - withQty.length);
   renderWater();
   renderHabits();
+  renderHealth();
   renderShortcuts();
   renderMeals(all, byDate);
   renderNag();

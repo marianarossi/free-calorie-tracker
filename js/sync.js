@@ -255,10 +255,10 @@ function syncSheet(){
     const ok = await syncNow({manual: true});
     if (!$("#syGo")) return;
     $("#syGo").disabled = false;
-    if (ok){ closeSheet(); renderAll(); }
+    if (ok){ closeSheet(); renderAll(); healthFetch(true); }
   };
   if ($("#syOff")) $("#syOff").onclick = () => {
-    setSyncCfg(null); localStorage.removeItem(BASE_KEY); setSyncState("idle");
+    setSyncCfg(null); localStorage.removeItem(BASE_KEY); localStorage.removeItem(HEALTH_KEY); setSyncState("idle");
     closeSheet(); toast("Sincronização desligada. Os dados continuam neste aparelho.");
   };
 }

@@ -146,6 +146,10 @@ function renderProgress(){
     $("#pwater").innerHTML = `<div class="wbars">${wrows.map(r => `<i class="${r.ml >= goal ? "ok" : ""}" style="height:${Math.max(r.ml ? 6 : 2, r.ml / mx * 100)}%" title="${fmtDay(r.d)}: ${fmt(r.ml / 1000, 2)} L"></i>`).join("")}</div>
       <div class="note" style="margin:6px 0 0">Média de <b>${fmt(wl.reduce((s, r) => s + r.ml, 0) / wl.length / 1000, 2)} L</b> nos dias registrados · meta batida em ${wl.filter(r => r.ml >= goal).length} dias</div>`;
   }
+
+  const hh = healthProgressHTML(pRange);
+  $("#phealthWrap").classList.toggle("hidden", !hh);
+  if (hh) $("#phealth").innerHTML = hh;
 }
 function kcalBars(rows, g){
   const W = 340, H = 170, L = 30, R = 6, T = 12, B = 22, n = rows.length;

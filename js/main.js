@@ -41,6 +41,7 @@ window.addEventListener("storage", e => { if (e.key === KEY && refreshFromStorag
 applyTheme();
 setTab("diary");
 syncSoon(0);
+healthFetch(true);
 
 if ("serviceWorker" in navigator && location.protocol === "https:"){
   navigator.serviceWorker.register("sw.js").catch(() => {});

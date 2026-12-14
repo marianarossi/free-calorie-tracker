@@ -22,6 +22,7 @@ App web (PWA) pra registrar o que você come e o seu peso, feito pra produtos ve
 - **Aba Progresso**: calorias por dia × meta, média, dias dentro da meta, sequência de dias registrados, distribuição de macros, alimentos que mais pesam e **gasto calórico real estimado** (cruza o que você comeu com a tendência do peso)
 - **Hábitos**: cartão do dia com treino (musculação, cardio…), meta de água e registro, e um **calendário do mês** que vai se preenchendo; **sequência 🔥** de dias seguidos registrando, com comemoração nos marcos
 - **Ciclo menstrual**: registre início e fim no calendário; o diário mostra o dia do ciclo, o gráfico de peso marca os dias de menstruação (retenção de água), a previsão aparece depois de 3 ciclos completos e há um aviso discreto para ciclos longos (> 35 dias) ou ausentes (> 90 dias)
+- **Passos e sono do iPhone / Apple Watch** (opcional, com a sincronização ligada): um Atalho do iPhone lê o app Saúde e manda pro repositório de dados, que junta tudo num `saude.json`. O app mostra passos e sono no Diário e no Progresso (médias, noites curtas, sono profundo e REM). Fica num arquivo separado e só é lido pelo app, então não interfere nos registros
 - **Tracker de peso** com gráfico, média de 7 dias, IMC, progresso até o peso meta e **previsão de quando você chega lá**
 
 **Resto**
@@ -34,7 +35,7 @@ Os dados ficam no seu aparelho (localStorage). Nada vai pra servidor nenhum alé
 
 ## Código
 Sem build: HTML, CSS e JS puros. Os scripts em `js/` são clássicos (`defer`) e compartilham o escopo global, na ordem do `index.html`:
-`core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `settings.js` → `sync.js` (GitHub) → `main.js` (abas e início).
+`core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
 
 Ao adicionar alimentos genéricos em `foods.js`, coloque sempre **no final**: o id é `gen-<posição>`.
 Ao mudar arquivos do app, suba a versão de `CACHE` em `sw.js`.
