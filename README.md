@@ -18,6 +18,7 @@ App web (PWA) pra registrar o que você come e o seu peso, feito pra produtos ve
 
 **Treinar**
 - **Aba Treino**: monte seu plano (ou comece de um plano pronto) com dias, exercícios, séries e faixa de repetições. O app segue a ordem dos dias e mostra o **próximo treino**; um toque em **Começar** e as séries já vêm preenchidas com o peso e as repetições da última vez
+- **Músculos no desenho**: cada exercício mostra no corpo (frente e costas) o músculo principal e os que ajudam; toque no desenho pra ver maior e abrir vídeos do movimento. O plano do dia e a semana também aparecem no corpo. O desenho é próprio (`js/body.js`), sem imagens de terceiros
 - **Sem tempo de anotar?** No Diário, o botão **Treino** já mostra o treino do dia pelo plano: **Fiz esse treino** marca como feito sem séries (conta pra ordem do plano e marca os músculos no hábito; dá pra preencher as séries depois)
 - **Registrar rápido**: ✓ em cada série, ou **Igual à última** pra marcar o exercício inteiro; ajuste reps com − e +, e o peso que você digitar vale pras séries seguintes
 - **Trocar exercício** pelas alternativas que trabalham o mesmo músculo (só hoje ou "usar sempre" no plano), ou criar o seu
