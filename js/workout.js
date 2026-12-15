@@ -36,7 +36,8 @@ const allExercises = () => [...EX_LIB.map(x => exInfo(x.id)), ...Object.keys(S.e
 const workoutsSorted = () => Object.values(S.workouts).sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0));
 const doneSets = it => (it.sets || []).filter(s => s.done);
 const workSets = it => doneSets(it).filter(s => !s.warmup);
-const wHasData = w => w.items.some(it => doneSets(it).length) || !!(w.cardio || []).length;
+/** conta como treino feito: tem séries, cardio, ou foi marcado "feito" sem séries (quick) */
+const wHasData = w => !!w.quick || w.items.some(it => doneSets(it).length) || !!(w.cardio || []).length;
 const wSetCount = w => w.items.reduce((n, it) => n + workSets(it).length, 0);
 const e1rm = s => +s.kg > 0 && +s.reps > 0 ? s.kg * (1 + s.reps / 30) : 0; // Epley
 /** número que mede a série pra recorde e gráfico: 1RM estimado; nível/tempo/reps quando não há kg */
@@ -75,11 +76,12 @@ function activeRoutine(){
   return S.routines[S.settings.routine] || Object.values(S.routines).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
 }
 /** o próximo dia do plano: o seguinte ao último feito (segue a ordem, não o dia da semana).
-    r.next = {day, at}: alguém escolheu o próximo à mão; vale até o próximo treino registrado depois disso */
-function nextDay(r){
+    r.next = {day, at}: alguém escolheu o próximo à mão; vale até o próximo treino registrado depois disso.
+    until: pra um dia passado, conta só os treinos antes dele */
+function nextDay(r, until){
   if (!r?.days.length) return null;
-  const last = workoutsSorted().filter(w => w.routineId === r.id && wHasData(w) && r.days.some(d => d.id === w.dayId)).pop();
-  const pin = r.next && r.days.find(d => d.id === r.next.day);
+  const last = workoutsSorted().filter(w => w.routineId === r.id && wHasData(w) && r.days.some(d => d.id === w.dayId) && (!until || w.date < until)).pop();
+  const pin = !until && r.next && r.days.find(d => d.id === r.next.day);
   if (pin && (!last || (last.createdAt || 0) < (+r.next.at || 0))) return pin;
   if (!last) return r.days[0];
   return r.days[(r.days.findIndex(d => d.id === last.dayId) + 1) % r.days.length];
@@ -124,20 +126,23 @@ function makeItem(ex, target, w){
   if (target) it.target = {sets: +target.sets, reps: [...target.reps]};
   return it;
 }
-function startWorkout(day, r){
-  const w = {id: "w-" + uid(), date: today(), createdAt: Date.now(), updatedAt: Date.now(), name: day ? day.name : "Treino livre", items: [], cardio: []};
+function startWorkout(day, r, date = today()){
+  const w = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: day ? day.name : "Treino livre", items: [], cardio: []};
   if (day){ w.routineId = r.id; w.dayId = day.id; w.items = day.items.map(x => makeItem(x.ex, x, w)); }
   S.workouts[w.id] = w; viewId = w.id; trainHome = false;
   openItems.clear(); closedItems.clear();
   saveW(w); buzz(); renderTrain(); window.scrollTo(0, 0);
   if (!day) setTimeout(() => addExercise(w.id), 150);
 }
+/** músculos de um dia do plano */
+const dayMuscles = day => MUSCLES.map(m => m[0]).filter(k => (day?.items || []).some(x => exInfo(x.ex)?.muscle === k));
+const planDay = w => S.routines[w.routineId]?.days.find(d => d.id === w.dayId) || null;
 /** o treino marca o hábito do dia (musculação com os músculos, ou cardio) se ainda não estiver marcado */
 function markHabit(w){
   const date = w.date, bh = habitDay(date), cur = S.train[date];
   const did = w.items.filter(it => doneSets(it).length);
-  const mus = MUSCLES.map(m => m[0]).filter(k => did.some(it => it.muscle === k));
-  if (did.length){
+  const mus = did.length ? MUSCLES.map(m => m[0]).filter(k => did.some(it => it.muscle === k)) : w.quick ? dayMuscles(planDay(w)) : [];
+  if (did.length || w.quick){
     if (!cur || cur.type !== "musc") S.train[date] = mus.length ? {type: "musc", muscles: mus} : {type: "musc"}; // musculação ganha de cardio/outro
     else if (cur.type === "musc"){
       const u = new Set([...(cur.muscles || []), ...mus]), all = MUSCLES.map(m => m[0]).filter(k => u.has(k));
@@ -145,6 +150,64 @@ function markHabit(w){
     }
   } else if ((w.cardio || []).length && !cur) S.train[date] = {type: "cardio"};
   if (!bh.train && habitDay(date).train) habitCheck(date, bh);
+}
+
+/** "fiz esse treino": marca um dia do plano como feito, sem séries (conta pra ordem do plano e pro hábito) */
+function quickDone(day, r, date = today()){
+  const dup = workoutsSorted().find(w => w.date === date && w.dayId === day.id && wHasData(w));
+  if (dup){ closeSheet(); toast(`${day.name} já está marcado nesse dia`); return; }
+  const now = Date.now();
+  const w = {id: "w-" + uid(), date, createdAt: now, updatedAt: now, finishedAt: now, name: day.name, routineId: r.id, dayId: day.id, items: [], cardio: [], done: true, quick: true};
+  S.workouts[w.id] = w;
+  markHabit(w); saveW(w); syncSoon(1500); closeSheet(); renderAll(); buzz([12, 40, 12]);
+  toast(`${day.name} ✓`, {label: "Registrar séries", fn: () => fillWorkout(w.id)});
+}
+/** abre um treino marcado sem séries (ou vazio) já com os exercícios do dia do plano, pra preencher */
+function fillWorkout(wid){
+  const w = S.workouts[wid]; if (!w) return;
+  const day = planDay(w);
+  if (day && !w.items.length){ w.items = day.items.map(x => makeItem(x.ex, x, w)); if (w.date === today()) w.done = false; saveW(w); }
+  closeSheet(); viewId = wid; trainHome = false; openItems.clear(); closedItems.clear();
+  setTab("train"); renderTrain(); window.scrollTo(0, 0);
+}
+/** o botão "Treino" do Diário: um lugar só. Com plano: "fiz esse treino" (um toque), registrar as séries, ou outro dia do plano */
+function trainDaySheet(date){
+  const r = activeRoutine();
+  if (!r?.days.length) return trainSheet(date); // sem plano: escolher o tipo e os músculos
+  const ws = workoutsSorted().filter(w => w.date === date && wHasData(w)), cur = S.train[date];
+  const sug = ws.length ? null : nextDay(r, date === today() ? null : date);
+  const label = date === today() ? "hoje" : relDay(date);
+  const wRow = w => { const n = wSetCount(w), c = (w.cardio || []).map(x => `${CARDIO.find(t => t[0] === x.type)?.[1] || "cardio"} ${x.min} min`).join(", ");
+    return `<div class="tdrow">${icon("check")}<span><b>${esc(w.name)}</b><small>${esc([n ? `${n} séries` : w.quick ? "sem séries registradas" : "", c].filter(Boolean).join(" · "))}</small></span>
+      <button class="btn sm sec" data-w="${w.id}">${n || !w.quick ? "Abrir" : "Registrar séries"}</button></div>`; };
+  const others = r.days.filter(d => d !== sug && !ws.some(w => w.dayId === d.id));
+  openSheet(`<h2>Treino · ${esc(label)}</h2>
+    ${ws.length ? `<div class="sub">Feito ${esc(label)}:</div><div class="card flat tdlist">${ws.map(wRow).join("")}</div>` : `<div class="sub">${date === today() ? "Pela ordem do seu plano, hoje é:" : "Pela ordem do plano, nesse dia seria:"}</div>`}
+    ${sug ? `<div class="tdsug"><small>dia ${r.days.indexOf(sug) + 1} de ${r.days.length}</small><b>${esc(sug.name)}</b>
+      <div class="tprev">${esc(sug.items.slice(0, 3).map(x => exInfo(x.ex)?.name || x.ex).join(" · "))}${sug.items.length > 3 ? ` +${sug.items.length - 3}` : ""}</div>
+      <button class="btn lime full big" data-q="${sug.id}">${icon("check")} Fiz esse treino</button>
+      <button class="btn ghostl full" data-reg="${sug.id}">${icon("dumbbell")} Registrar as séries</button></div>` : ""}
+    <div class="sec-title">${ws.length ? "Fiz mais um" : "Fiz outro do plano"}</div>
+    <div class="quick" id="tdOther">${others.map(d => `<button data-q="${d.id}">${r.days.indexOf(d) + 1} · ${esc(d.name)}</button>`).join("")}
+      <button data-c="cardio">${icon("run")} Cardio</button><button data-o="esporte">Esporte</button><button data-o="outro">Outro</button></div>
+    <div class="note" style="text-align:left">“Fiz esse treino” conta pra ordem do plano e marca os músculos no hábito, sem precisar anotar séries. Dá pra preencher depois.</div>
+    <div class="row">${cur && !ws.some(w => wSetCount(w)) ? `<button class="btn sec warn-t" id="tdNo">${icon("x")} Não treinei</button>` : ""}<button class="btn sec" data-close>Fechar</button></div>`);
+  $("#sheet").onclick = e => {
+    const b = e.target.closest("[data-q],[data-reg],[data-w],[data-c],[data-o]"); if (!b) return;
+    const R = activeRoutine(), day = d => R?.days.find(x => x.id === d);
+    if (b.dataset.q && day(b.dataset.q)) quickDone(day(b.dataset.q), R, date);
+    else if (b.dataset.reg && day(b.dataset.reg)){ closeSheet(); setTab("train"); startWorkout(day(b.dataset.reg), R, date); }
+    else if (b.dataset.w) fillWorkout(b.dataset.w);
+    else if (b.dataset.c) cardioSheet(null, -1, date);
+    else if (b.dataset.o){ const bh = habitDay(date); if (!S.train[date]) S.train[date] = {type: b.dataset.o}; save(); closeSheet(); renderAll(); buzz(); habitCheck(date, bh); toast("Treino marcado ✓"); }
+  };
+  if ($("#tdNo")) $("#tdNo").onclick = () => {
+    const gone = ws.filter(w => !wSetCount(w));
+    for (const w of gone) delete S.workouts[w.id];
+    const old = S.train[date]; delete S.train[date];
+    save(); closeSheet(); renderAll();
+    toast("Treino desmarcado", {label: "Desfazer", fn: () => { for (const w of gone) S.workouts[w.id] = w; if (old) S.train[date] = old; save(); renderAll(); }});
+  };
 }
 
 /* ---------- tela ---------- */
@@ -181,6 +244,7 @@ function renderTrainHome(){
       <div class="tprev">${esc(names.slice(0, 4).join(" · "))}${names.length > 4 ? ` <span>+${names.length - 4}</span>` : ""}</div>
       <div class="tmeta">${nd.items.length} exercícios · ${daySets(nd)} séries</div>
       <button class="btn lime full big" data-t="start" data-day="${nd.id}">${icon("dumbbell")} Começar</button>
+      <button class="btn ghostl full" data-t="quick" data-day="${nd.id}">${icon("check")} Já fiz, só marcar como feito</button>
       <div class="dchips">${r.days.map((d, j) => d === nd ? "" : `<button data-t="start" data-day="${d.id}"><i>${j + 1}</i>${esc(d.name)}</button>`).join("")}</div></div>`;
   } else {
     h += `<div class="hero thero"><small>comece por aqui</small><b>Seu plano de treino</b>
@@ -207,7 +271,7 @@ function renderTrainHome(){
 function histRow(w){
   const n = wSetCount(w), c = cycleInfo(w.date), min = wMinutes(w);
   const cardio = (w.cardio || []).map(x => `${CARDIO.find(t => t[0] === x.type)?.[1] || "cardio"} ${x.min} min`).join(", ");
-  const bits = [n ? `${n} ${n === 1 ? "série" : "séries"}` : "", cardio, min ? `${min} min` : "", c && c.day <= 60 ? `dia ${c.day} do ciclo` : ""].filter(Boolean);
+  const bits = [n ? `${n} ${n === 1 ? "série" : "séries"}` : w.quick ? "feito, sem séries" : "", cardio, min ? `${min} min` : "", c && c.day <= 60 ? `dia ${c.day} do ciclo` : ""].filter(Boolean);
   return `<button class="hrw" data-t="open" data-w="${w.id}"><span><b>${esc(w.name)}</b><small>${esc(relDay(w.date))} · ${esc(bits.join(" · "))}</small></span>${icon("right")}</button>`;
 }
 /** séries válidas por músculo nesta semana (seg–dom); alvo comum 10–20 */
@@ -230,6 +294,7 @@ $("#trainBody").addEventListener("click", e => {
   const b = e.target.closest("[data-t]"); if (!b) return;
   const t = b.dataset.t, r = activeRoutine();
   if (t === "start"){ const d = r?.days.find(x => x.id === b.dataset.day); if (d) startWorkout(d, r); }
+  else if (t === "quick"){ const d = r?.days.find(x => x.id === b.dataset.day); if (d) quickDone(d, r); }
   else if (t === "continue"){ viewId = openWorkout()?.id || null; trainHome = false; renderTrain(); window.scrollTo(0, 0); }
   else if (t === "free") startWorkout(null);
   else if (t === "cardio") cardioSheet(null);
@@ -257,7 +322,8 @@ function renderLogger(w){
   const live = !w.done, n = wSetCount(w), exDone = w.items.filter(it => doneSets(it).length).length, min = wMinutes(w);
   let h = `<div class="wstat"><span><b>${exDone}</b>/${w.items.length} exercícios</span><span><b>${n}</b> ${n === 1 ? "série" : "séries"}</span>${min ? `<span><b>${min}</b> min</span>` : ""}</div>`;
   h += w.items.map(it => itemHTML(w, it)).join("");
-  if (!w.items.length) h += `<div class="card empty">Nenhum exercício ainda. Adicione abaixo.</div>`;
+  if (!w.items.length) h += w.quick && planDay(w) ? `<div class="card empty">Marcado como feito, sem séries.<br><button class="btn sm" data-a="fill" style="margin-top:10px">${icon("dumbbell")} Preencher as séries do ${esc(planDay(w).name)}</button></div>`
+    : `<div class="card empty">Nenhum exercício ainda. Adicione abaixo.</div>`;
   const cardio = w.cardio || [];
   if (cardio.length) h += `<div class="card cardio-list">${cardio.map((c, i) => `<button class="hrw" data-a="cardio" data-ci="${i}">${icon("run")}<span><b>${esc(CARDIO.find(t => t[0] === c.type)?.[1] || "Cardio")}</b><small>${c.min} min${c.kcal ? ` · ${c.kcal} kcal no relógio` : ""}</small></span>${icon("edit")}</button>`).join("")}</div>`;
   h += `<div class="row2"><button class="btn sec" data-a="addex">${icon("plus")} Exercício</button><button class="btn sec" data-a="addcardio">${icon("run")} Cardio</button></div>`;
@@ -319,6 +385,7 @@ $("#trainBody").addEventListener("click", e => {
   const w = shownWorkout(); if (!w) return;
   const a = b.dataset.a, itEl = b.closest("[data-it]"), it = itEl && findItem2(w, itEl.dataset.it), si = b.closest("[data-s]") ? +b.closest("[data-s]").dataset.s : -1;
   if (a === "finish") return finishWorkout(w.id);
+  if (a === "fill") return fillWorkout(w.id);
   if (a === "back") return leaveWorkout();
   if (a === "addex") return addExercise(w.id);
   if (a === "addcardio") return cardioSheet(w.id);
@@ -487,6 +554,7 @@ function finishWorkout(wid){
   cleanWorkout(w); w.done = true; w.finishedAt = Date.now();
   markHabit(w); saveW(w); syncSoon(1000);
   viewId = null; trainHome = false; renderAll(); celebrate();
+  if (!wSetCount(w) && !(w.cardio || []).length){ toast(`${w.name} ✓ marcado como feito`); return; }
   const n = wSetCount(w), min = wMinutes(w), mus = [...new Set(w.items.map(it => muscleLabel(it.muscle)))];
   openSheet(`<h2>Treino feito! 💪</h2><div class="sub">${esc(w.name)}${min ? ` · ${min} min` : ""}</div>
     <div class="tiles mini"><div class="tile"><span>séries válidas</span><b>${n}</b></div><div class="tile"><span>exercícios</span><b>${w.items.length}</b></div></div>
@@ -578,7 +646,7 @@ function newExerciseSheet(name, muscle, onPick){
 }
 
 /* ----- cardio ----- */
-function cardioSheet(wid, ci = -1){
+function cardioSheet(wid, ci = -1, date = today()){
   const w = wid ? S.workouts[wid] : null, cur = w && ci >= 0 ? w.cardio[ci] : null;
   let type = cur?.type || "caminhada";
   openSheet(`<h2>${cur ? "Editar cardio" : "Cardio"}</h2><div class="sub">Fica no treino e marca o hábito. As kcal do relógio são só informação: não entram nas calorias do dia.</div>
@@ -594,7 +662,7 @@ function cardioSheet(wid, ci = -1){
     if (!(min > 0 && min < 600)){ $("#cMin").focus(); return; }
     const c = {id: cur?.id || uid(), type, min}; if (kcal > 0) c.kcal = kcal;
     let W = wid ? S.workouts[wid] : null;
-    if (!W){ W = {id: "w-" + uid(), date: today(), createdAt: Date.now(), updatedAt: Date.now(), name: "Cardio", items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
+    if (!W){ W = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: "Cardio", items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
     W.cardio = W.cardio || [];
     if (cur) W.cardio[ci] = c; else W.cardio.push(c);
     markHabit(W); saveW(W); syncSoon(1500); closeSheet(); renderAll(); buzz();

@@ -84,7 +84,7 @@ function renderHabits(){
   $("#habits").classList.toggle("done", n === 3);
 }
 $("#habits").onclick = e => {
-  if (e.target.closest("#trainBtn")) return trainSheet(curDate);
+  if (e.target.closest("#trainBtn")) return trainDaySheet(curDate); // com plano: "fiz esse treino"; sem plano: tipo e músculos
   const k = e.target.closest("[data-hint]")?.dataset.hint;
   if (k === "water") toast("A água marca sozinha quando você bate a meta");
   if (k === "log") toast("Marca sozinho quando você registra alguma refeição");
