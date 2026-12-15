@@ -617,8 +617,12 @@ input.miss{border-color:var(--carb);border-style:dashed;background:color-mix(in 
 .bars .bar{display:block;width:100%;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .12s}
 .macros .mac:active,.bars .bar:active,.hero-side button:active{transform:scale(.97)}
 .nmeals{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
-.nmeals span{background:var(--bg);border-radius:99px;padding:5px 11px;font-size:12.5px;color:var(--muted)}
+.nmeals button{border:1.5px solid transparent;background:var(--bg);border-radius:99px;padding:6px 12px;font-size:12.5px;color:var(--muted);cursor:pointer;font-weight:550;transition:background .15s,color .15s}
 .nmeals b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.nmeals button.on{background:var(--ink);color:var(--bg)}
+.nmeals button.on b{color:var(--bg)}
+.nfoc{font-size:13px;color:var(--muted);margin:-4px 0 10px}
+.nfoc b{color:var(--ink)}
 .nlist{display:grid;gap:6px}
 .nrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:var(--bg);border-radius:14px;padding:11px 13px 13px;text-align:left;cursor:pointer;overflow:hidden;font:inherit}
 .nrow>i{position:absolute;left:0;bottom:0;height:3px;border-radius:0 3px 3px 0;background:var(--nc)}

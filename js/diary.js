@@ -221,31 +221,41 @@ $("#hero").addEventListener("click", e => { const b = e.target.closest("[data-nu
 /* ---------- de onde veio cada nutriente (tocar em Proteína, Carbo, Comido…) ---------- */
 const NUT_LABEL = {kcal: "Calorias", prot: "Proteína", carb: "Carboidratos", gord: "Gordura"};
 const nutLabel = n => NUT_LABEL[n.k] || n.n.replace(/^d[ao]s quais /, "").replace(/^./, c => c.toUpperCase());
-function nutSheet(k, date = curDate){
+/** mf = refeição escolhida no filtro (null = o dia todo) */
+function nutSheet(k, date = curDate, mf = null){
   const n = NUTS.find(x => x.k === k); if (!n) return;
   const gv = S.goals[k] || n.goal, all = dayEntries(date), u = n.u === "kcal" ? " kcal" : " " + n.u;
   const eaten = all.filter(e => !e.planned), plan = date < today() ? [] : all.filter(e => e.planned && !e.vague);
-  const val = e => num(e.n?.[k]), tot = eaten.reduce((s, e) => s + (val(e) || 0), 0);
+  const val = e => num(e.n?.[k]), sumOf = l => l.reduce((s, e) => s + (val(e) || 0), 0), tot = sumOf(eaten);
+  const mealOf = e => e.meal ?? 4, inMeal = e => mf == null || mealOf(e) === mf;
+  const shown = eaten.filter(inMeal), base = sumOf(shown);
   const top = list => list.filter(e => val(e) > 0).sort((a, b) => val(b) - val(a));
-  const has = top(eaten), noData = eaten.filter(e => val(e) == null).length, pl = top(plan);
+  const has = top(shown), noData = shown.filter(e => val(e) == null).length, pl = top(plan.filter(inMeal));
   const diff = gv - tot;
   const status = n.limit ? (diff < 0 ? `passou ${fmt(-diff, n.dec)}${u} do limite` : `sobram ${fmt(diff, n.dec)}${u} até o limite`)
     : diff <= 0 ? "meta batida" : `faltam ${fmt(diff, n.dec)}${u}`;
   const row = (e, cls = "") => {
-    const v = val(e), share = tot > 0 && !e.planned ? v / tot * 100 : 0;
-    return `<button class="nrow${cls}" data-eid="${e.id}"><span class="nname"><b>${esc(e.name.split(" · ")[0])}</b><small>${MEALS[e.meal ?? 4]}${e.grams ? ` · ${fmt(e.grams, 0)} ${esc(e.unit || "g")}` : ""}${e.est ? " · estimado" : ""}</small></span>
+    const v = val(e), share = base > 0 && !e.planned ? v / base * 100 : 0;
+    return `<button class="nrow${cls}" data-eid="${e.id}"><span class="nname"><b>${esc(e.name.split(" · ")[0])}</b><small>${mf == null ? MEALS[mealOf(e)] + (e.grams ? " · " : "") : ""}${e.grams ? `${fmt(e.grams, 0)} ${esc(e.unit || "g")}` : ""}${e.est ? " · estimado" : ""}</small></span>
       <span class="nval"><b>${fmt(v, n.dec)}${u}</b><small>${e.planned ? "planejado" : fmt(share, 0) + "%"}</small></span>${share ? `<i style="width:${share}%"></i>` : ""}</button>`;
   };
-  const byMeal = MEALS.map((m, i) => [m, eaten.filter(e => (e.meal ?? 4) === i).reduce((s, e) => s + (val(e) || 0), 0)]).filter(x => x[1] > 0);
+  // filtro por refeição: só as que têm algo no dia (comido, ou planejado que ainda conta)
+  const meals = MEALS.map((m, i) => ({i, m, v: sumOf(eaten.filter(e => mealOf(e) === i)), any: [...eaten, ...plan].some(e => mealOf(e) === i)})).filter(x => x.any);
+  const chip = (i, label, v) => `<button data-mf="${i ?? ""}" class="${mf === i ? "on" : ""}" aria-pressed="${mf === i}">${esc(label)} <b>${fmt(v, n.dec)}${u}</b></button>`;
+  const where = mf == null ? (date === today() ? "hoje" : "nesse dia") : mf === 4 ? "em Outros" : "no " + MEALS[mf].toLowerCase();
   openSheet(`<div class="nsheet" style="--nc:var(${n.c})"><h2>${esc(nutLabel(n))}</h2>
     <div class="sub">${esc(dateLabel(date))} · <b>${fmt(tot, n.dec)}</b> de ${fmt(gv, n.dec)}${u} · ${status}</div>
-    ${byMeal.length > 1 ? `<div class="nmeals">${byMeal.map(([m, v]) => `<span>${esc(m)} <b>${fmt(v, n.dec)}${u}</b></span>`).join("")}</div>` : ""}
+    ${meals.length > 1 || mf != null ? `<div class="nmeals" role="group" aria-label="Filtrar por refeição">${chip(null, "Todas", tot)}${meals.map(x => chip(x.i, x.m, x.v)).join("")}</div>` : ""}
+    ${mf != null && tot > 0 && base > 0 ? `<div class="nfoc">${esc(MEALS[mf])} deu <b>${fmt(base, n.dec)}${u}</b>, ${fmt(base / tot * 100, 0)}% do dia</div>` : ""}
     ${has.length ? `<div class="nlist">${has.map(e => row(e)).join("")}</div>`
-      : `<div class="empty">${eaten.length ? `Nada do que você comeu ${date === today() ? "hoje" : "nesse dia"} tem ${esc(nutLabel(n).toLowerCase())}.` : `Nada registrado ${date === today() ? "hoje" : "nesse dia"} ainda.`}</div>`}
+      : pl.length ? "" : `<div class="empty">${shown.length ? `Nada do que você comeu ${where} tem ${esc(nutLabel(n).toLowerCase())}.` : `Nada registrado ${where} ainda.`}</div>`}
     ${noData ? `<div class="note">${noData === 1 ? "1 item não tem" : `${noData} itens não têm`} esse dado no rótulo e ${noData === 1 ? "fica" : "ficam"} fora da conta.</div>` : ""}
     ${pl.length ? `<div class="nsec">Planejado · ainda não conta</div><div class="nlist">${pl.map(e => row(e, " pl")).join("")}</div>` : ""}
     <div class="row"><button class="btn sec" data-close>Fechar</button></div></div>`);
-  $("#sheet").onclick = e => { const b = e.target.closest("[data-eid]"); if (b) editEntrySheet(b.dataset.eid); };
+  $("#sheet").onclick = e => {
+    const c = e.target.closest("[data-mf]"); if (c){ buzz(8); return nutSheet(k, date, c.dataset.mf === "" ? null : +c.dataset.mf); }
+    const b = e.target.closest("[data-eid]"); if (b) editEntrySheet(b.dataset.eid);
+  };
 }
 (() => { // deslizar o hero pros lados troca o dia
   const h = $("#hero"); let st = null;
