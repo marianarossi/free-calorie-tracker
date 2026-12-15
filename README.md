@@ -16,6 +16,14 @@ App web (PWA) pra registrar o que você come e o seu peso, feito pra produtos ve
 - **Cru × cozido**: rótulo de alimento cru e você pesou cozido? O app converte pelo rendimento (arroz ×2,8, massa ×2,3, carne ×0,75…), sugerido pelo nome e ajustável por produto
 - Itens com valores **estimados** aparecem com ≈, e os lançados pelo Claude com "via Claude"
 
+**Treinar**
+- **Aba Treino**: monte seu plano (ou comece de um plano pronto) com dias, exercícios, séries e faixa de repetições. O app segue a ordem dos dias e mostra o **próximo treino**; um toque em **Começar** e as séries já vêm preenchidas com o peso e as repetições da última vez
+- **Registrar rápido**: ✓ em cada série, ou **Igual à última** pra marcar o exercício inteiro; ajuste reps com − e +, e o peso que você digitar vale pras séries seguintes
+- **Trocar exercício** pelas alternativas que trabalham o mesmo músculo (só hoje ou "usar sempre" no plano), ou criar o seu
+- Peso anotado como você fala: **por lado**, **por halter**, **total**, **placa/nível** ou **peso do corpo** (o app não soma nem converte); séries de **aquecimento**, exercícios unilaterais, nota fixa por exercício ("banco na posição 4")
+- **Dica de progressão** (bateu o topo da faixa em todas as séries? sobe a carga), **recordes** 🏆, **descanso automático** (2–3 min compostos, 1–1,5 min isolados), **cardio** em minutos (as kcal do relógio não entram nas calorias)
+- **Progresso**: séries por músculo na semana (alvo 10–20), histórico de treinos com o dia do ciclo e gráfico de força (1RM estimado) por exercício. O treino marca o hábito do dia sozinho
+
 **Acompanhar**
 - Totais do dia com anel por origem das calorias (proteína/carbo/gordura) e metas ajustáveis
 - **Calculadora de metas** (Mifflin-St Jeor + atividade + objetivo → calorias e macros)
@@ -36,9 +44,11 @@ Os dados ficam no seu aparelho (localStorage). Nada vai pra servidor nenhum alé
 
 ## Código
 Sem build: HTML, CSS e JS puros. Os scripts em `js/` são clássicos (`defer`) e compartilham o escopo global, na ordem do `index.html`:
-`core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
+`core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `workout.js` (aba Treino) → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
 
 Ao adicionar alimentos genéricos em `foods.js`, coloque sempre **no final**: o id é `gen-<posição>`.
+A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id).
+Coleções novas nos dados entram em `normalize` e `mergeDocs` (`core.js`), `toDoc`/`DOC_ORDER` (`sync.js`) e em `NEW_KEYS`, que protege contra versões antigas que ainda não conhecem a chave.
 Ao mudar arquivos do app, suba a versão de `CACHE` em `sw.js`.
 
 ## Créditos

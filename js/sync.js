@@ -19,10 +19,15 @@ function syncSoon(ms = 1500){ if (!syncReady()) return; clearTimeout(syncTimer);
 /* ---------- documento remoto ---------- */
 function toDoc(s){
   const settings = {...s.settings}; for (const k of LOCAL_ONLY) delete settings[k];
-  return {products: s.products, entries: s.entries, weights: s.weights, goals: s.goals, profile: s.profile, water: s.water, train: s.train || {}, periods: s.periods || [], combos: s.combos, settings};
+  return {products: s.products, entries: s.entries, weights: s.weights, goals: s.goals, profile: s.profile, water: s.water, train: s.train || {}, periods: s.periods || [], combos: s.combos, settings,
+    workouts: s.workouts || {}, routines: s.routines || {}, exercises: s.exercises || {}};
 }
+const DOC_ORDER = ["goals", "profile", "settings", "water", "train", "periods", "weights", "combos", "products", "routines", "exercises", "workouts", "entries"];
+const HEAD_KEYS = ["app", "version", "updatedAt"];
+/** chaves do arquivo que esta versão do app não conhece (de uma versão mais nova ou da ferramenta): ficam como estão */
+const unknownKeys = doc => Object.fromEntries(Object.entries(doc || {}).filter(([k]) => !DOC_ORDER.includes(k) && !HEAD_KEYS.includes(k)));
 /** JSON legível e fácil de editar à mão: um item por linha */
-function serializeDoc(doc){
+function serializeDoc(doc, extra = {}){
   const J = v => JSON.stringify(v);
   const block = (v, isArr) => {
     const items = isArr ? v.map(J) : Object.entries(v).map(([k, x]) => `${J(k)}: ${J(x)}`);
@@ -30,7 +35,8 @@ function serializeDoc(doc){
   };
   const head = {app: "meu-dia", version: 2, updatedAt: new Date().toISOString()};
   const parts = Object.entries(head).map(([k, v]) => ` ${J(k)}: ${J(v)}`);
-  for (const k of ["goals", "profile", "settings", "water", "train", "periods", "weights", "combos", "products", "entries"]) parts.push(` ${J(k)}: ${block(doc[k], Array.isArray(doc[k]))}`);
+  for (const k of DOC_ORDER) parts.push(` ${J(k)}: ${block(doc[k] || {}, Array.isArray(doc[k]))}`);
+  for (const [k, v] of Object.entries(extra)) parts.push(` ${J(k)}: ${v && typeof v === "object" ? block(v, Array.isArray(v)) : J(v)}`);
   return `{\n${parts.join(",\n")}\n}\n`;
 }
 
@@ -106,11 +112,11 @@ function unexplainedRemovals(R, M){
 function tooMany(R, gone){
   if (gone.length > MASS_MAX) return true;
   const per = {}; for (const k of gone){ const l = k.slice(0, k.indexOf(":")); per[l] = (per[l] || 0) + 1; }
-  return Object.entries(per).some(([l, n]) => { const total = l === "products" ? Object.keys(R.products).length : R[l].length; return total >= 10 && n / total > MASS_PCT; });
+  return Object.entries(per).some(([l, n]) => { const total = OBJ_LISTS.includes(l) ? Object.keys(R[l] || {}).length : R[l].length; return total >= 10 && n / total > MASS_PCT; });
 }
 function findItem(R, k){
   const i = k.indexOf(":"), list = k.slice(0, i), id = k.slice(i + 1);
-  if (list === "products") return {list, item: R.products[id], id};
+  if (OBJ_LISTS.includes(list)) return {list, item: R[list]?.[id], id};
   return {list, item: R[list].find(x => LIST_KEYS[list](x) === id), id};
 }
 function describeItem(R, k){
@@ -119,6 +125,9 @@ function describeItem(R, k){
   if (list === "products") return `Produto: ${item.name || id}`;
   if (list === "weights") return `Peso ${fmtDay(item.date)}: ${fmt(item.kg, 1)} kg`;
   if (list === "periods") return `Menstruação de ${fmtDay(item.start)}`;
+  if (list === "workouts") return `Treino ${fmtDay(item.date)}: ${item.name || "musculação"}`;
+  if (list === "routines") return `Plano de treino: ${item.name || id}`;
+  if (list === "exercises") return `Exercício: ${item.name || id}`;
   return `Combo: ${item.name}`;
 }
 function blockedSheet(){
@@ -131,7 +140,7 @@ function blockedSheet(){
   $("#sbKeep").onclick = () => {
     for (const k of b.gone){
       const {list, item, id} = findItem(b.R, k); if (!item) continue;
-      if (list === "products") S.products[id] = item;
+      if (OBJ_LISTS.includes(list)) S[list][id] = item;
       else if (!S[list].some(x => LIST_KEYS[list](x) === id)) S[list].push(item);
     }
     syncBlocked = null; save(); closeSheet(); renderAll(); syncNow({manual: true});
@@ -166,7 +175,8 @@ async function syncRun(manual){
       // recarrega antes de juntar: se outra aba gravou, esta não sobe dados velhos
       if (refreshFromStorage() && typeof renderAll === "function") renderAll();
       const base = loadBase(), L0 = structuredClone(toDoc(S)); // cópia: cliques durante o envio não mexem nela
-      const R = remote.doc ? toDoc(normalize(remote.doc)) : null;
+      // arquivo gravado por uma versão antiga (sem treinos): não é "apagou tudo", usa o que já se sabia
+      const R = remote.doc ? toDoc(normalize(fillMissing(remote.doc, base || L0))) : null, extra = unknownKeys(remote.doc);
       // 1ª vez neste aparelho: junta tudo; em conflito de metas/perfil, vale quem tem mais registros
       const prefer = base ? "local" : (R && R.entries.length >= L0.entries.length ? "remote" : "local");
       const M = R ? mergeDocs(base, L0, R, prefer) : L0;
@@ -183,7 +193,7 @@ async function syncRun(manual){
       }
       let sha = remote.sha;
       if (!R || jstr(M) !== jstr(R)){
-        const res = await ghPut(c, serializeDoc(M), sha, `Meu Dia: sincronizado pelo app (${navigator.userAgentData?.mobile || /Mobi/.test(navigator.userAgent) ? "celular" : "computador"})`);
+        const res = await ghPut(c, serializeDoc(M, extra), sha, `Meu Dia: sincronizado pelo app (${navigator.userAgentData?.mobile || /Mobi/.test(navigator.userAgent) ? "celular" : "computador"})`);
         if (res.conflict) continue; // alguém salvou no meio: tenta de novo com a versão nova
         sha = res.sha;
       }

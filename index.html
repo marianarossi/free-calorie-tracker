@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meu Dia</title>
-<meta name="description" content="Contador de calorias e nutrientes com leitor de código de barras, receitas, água e tracker de peso.">
+<meta name="description" content="Contador de calorias e nutrientes com leitor de código de barras, receitas, água, treino e tracker de peso.">
 <meta name="theme-color" content="#F3EEE4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -130,6 +130,12 @@
     </div>
   </section>
 
+  <!-- ===== TREINO ===== -->
+  <section id="view-train" class="hidden">
+    <header class="top" id="trainTop"></header>
+    <div id="trainBody"></div>
+  </section>
+
   <!-- ===== PROGRESSO ===== -->
   <section id="view-progress" class="hidden">
     <header class="top"><div class="titlebtn"><small>como você está indo</small><h1>Progresso</h1></div></header>
@@ -168,14 +174,16 @@
 <nav class="dock" aria-label="Navegação">
   <div class="tabs">
     <button data-tab="diary" class="on"><svg class="ic"><use href="#i-book"/></svg><span>Diário</span></button>
-    <button data-tab="progress"><svg class="ic"><use href="#i-chart"/></svg><span>Progresso</span></button>
+    <button data-tab="train"><svg class="ic"><use href="#i-dumbbell"/></svg><span>Treino</span></button>
     <button class="fab" id="scanBtn" aria-label="Escanear código de barras"><svg class="ic"><use href="#i-scan"/></svg></button>
+    <button data-tab="progress"><svg class="ic"><use href="#i-chart"/></svg><span>Progresso</span></button>
     <button data-tab="weight"><svg class="ic"><use href="#i-scale"/></svg><span>Peso</span></button>
     <button id="settingsTab"><svg class="ic"><use href="#i-sliders"/></svg><span>Ajustes</span></button>
   </div>
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="restpill hidden" id="restPill" role="timer" aria-live="off"></div>
 
 <input type="file" id="photoInput" accept="image/*" class="hidden">
 <input type="file" id="importInput" accept="application/json,.json" class="hidden">
@@ -200,12 +208,14 @@
 
 <script src="vendor/zxing.min.js" defer></script>
 <script src="foods.js" defer></script>
+<script src="exercises.js" defer></script>
 <script src="js/core.js" defer></script>
 <script src="js/food.js" defer></script>
 <script src="js/diary.js" defer></script>
 <script src="js/scanner.js" defer></script>
 <script src="js/weight.js" defer></script>
 <script src="js/progress.js" defer></script>
+<script src="js/workout.js" defer></script>
 <script src="js/settings.js" defer></script>
 <script src="js/sync.js" defer></script>
 <script src="js/health.js" defer></script>

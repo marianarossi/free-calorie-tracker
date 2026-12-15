@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {theme: "auto", waterGoal: 2000, waterStep: 250, lastEx
 function normalize(d){
   const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
   const arr = v => Array.isArray(v) ? v : [];
+  const objOf = (v, ok) => Object.fromEntries(Object.entries(obj(v)).filter(([, x]) => ok(x)));
   d = obj(d);
   return {
     products: obj(d.products),
@@ -81,6 +82,9 @@ function normalize(d){
     water: obj(d.water),
     combos: arr(d.combos).filter(c => c && Array.isArray(c.items)),
     train: obj(d.train),
+    workouts: objOf(d.workouts, w => w && typeof w.date === "string" && Array.isArray(w.items)),
+    routines: objOf(d.routines, r => r && Array.isArray(r.days)),
+    exercises: objOf(d.exercises, x => x && typeof x === "object"),
     periods: arr(d.periods).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.start) && (!p.end || (/^\d{4}-\d{2}-\d{2}$/.test(p.end) && p.end >= p.start))),
     settings: {...DEFAULT_SETTINGS, ...obj(d.settings), mealTimes: mealTimesOf(obj(d.settings).mealTimes)},
   };
@@ -121,11 +125,21 @@ function mergeWater(b, l = {}, r = {}, prefer){
 const byKey = (list, f) => Object.fromEntries((list || []).map(x => [f(x), x]));
 const entryKey = e => e.id || "~" + JSON.stringify(e);
 const LIST_KEYS = {entries: entryKey, weights: w => w.date, periods: p => p.start, combos: c => c.id || "~" + JSON.stringify(c)};
+/** treinos (por id), planos e exercícios próprios: chegaram depois, versões antigas do app e da ferramenta não conhecem */
+const NEW_KEYS = ["workouts", "routines", "exercises"];
+/** coleções que são objetos {id: item} e contam item a item na trava de apagar */
+const OBJ_LISTS = ["products", ...NEW_KEYS];
+/** um documento gravado por uma versão antiga não tem as chaves novas: isso não quer dizer "apagou tudo", e sim "não sabia delas".
+    Usa o que se tinha visto (base) no lugar, pra junção não apagar os treinos. */
+function fillMissing(raw, from){
+  if (raw && typeof raw === "object" && from) for (const k of NEW_KEYS) if (!(k in raw) && from[k]) raw[k] = from[k];
+  return raw;
+}
 function mergeDocs(b, l, r, prefer){
   const hasBase = !!b; b = b || {};
   const out = {};
   for (const [k, f] of Object.entries(LIST_KEYS)) out[k] = Object.values(merge3(byKey(b[k], f), byKey(l[k], f), byKey(r[k], f), prefer));
-  for (const k of ["products", "train", "goals", "profile", "settings"]) out[k] = merge3(b[k], l[k], r[k], prefer);
+  for (const k of ["products", "train", "goals", "profile", "settings", ...NEW_KEYS]) out[k] = merge3(b[k], l[k], r[k], prefer);
   out.water = mergeWater(hasBase ? b.water || {} : null, l.water, r.water, prefer);
   out.entries.sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0) || String(x.id).localeCompare(String(y.id)));
   out.weights.sort((x, y) => x.date.localeCompare(y.date));
@@ -140,7 +154,7 @@ const DELETED_KEY = "meudia:deleted", DELETED_DAYS = 7;
 function itemKeys(d){
   const ks = new Set();
   for (const [k, f] of Object.entries(LIST_KEYS)) for (const x of d?.[k] || []) ks.add(k + ":" + f(x));
-  for (const id of Object.keys(d?.products || {})) ks.add("products:" + id);
+  for (const k of OBJ_LISTS) for (const id of Object.keys(d?.[k] || {})) ks.add(k + ":" + id);
   return ks;
 }
 function deletedMarks(){
@@ -169,8 +183,8 @@ function refreshFromStorage(prefer = "remote"){
   let raw; try { raw = localStorage.getItem(KEY); } catch { return false; }
   if (!raw || raw === tabSeen) return false;
   let other, base = null;
-  try { other = normalize(JSON.parse(raw)); } catch { return false; }
   try { if (tabSeen) base = normalize(JSON.parse(tabSeen)); } catch {}
+  try { other = normalize(fillMissing(JSON.parse(raw), base || S)); } catch { return false; }
   S = normalize(mergeDocs(base, S, other, prefer));
   tabSeen = raw;
   return true;

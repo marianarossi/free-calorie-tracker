@@ -98,6 +98,7 @@ function trainSheet(date){
     if (v) habitCheck(date, bh); else toast("Treino desmarcado");
   };
   actionSheet(date === today() ? "Treinou hoje?" : `Treino · ${dateLabel(date)}`, [
+    ...(date === today() ? [{icon: "dumbbell", label: "Registrar as séries", sub: "abre a aba Treino com o treino do dia (marca o hábito sozinho)", fn: () => { closeSheet(); setTab("train"); }}] : []),
     ...TRAIN_TYPES.map(([k, l, ic]) => ({icon: ic, label: l, sub: cur?.type !== k ? (k === "musc" ? "escolha os músculos" : "") : muscleNames(cur).length ? "marcado · " + muscleNames(cur).join(", ").toLowerCase() : "marcado",
       fn: () => k === "musc" ? muscleSheet(date) : set({type: k})})),
     ...(cur ? [{icon: "x", label: "Não treinei", danger: true, fn: () => set(null)}] : []),

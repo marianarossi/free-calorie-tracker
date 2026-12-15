@@ -3,11 +3,12 @@
    ABAS + INÍCIO
    ========================================================= */
 let tab = "diary";
-const VIEWS = {diary: renderDiary, progress: renderProgress, weight: renderWeight};
+const VIEWS = {diary: renderDiary, train: renderTrain, progress: renderProgress, weight: renderWeight};
 document.querySelector(".tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); };
 $("#settingsTab").onclick = settingsSheet;
 function setTab(t){
   if (t !== tab) window.scrollTo(0, 0);
+  if (t === "train" && t !== tab) trainEnter(); // ao entrar na aba, mostra o treino em andamento
   tab = t;
   $$(".tabs [data-tab]").forEach(b => { const on = b.dataset.tab === t; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "page" : "false"); });
   for (const k in VIEWS) $("#view-" + k).classList.toggle("hidden", k !== t);

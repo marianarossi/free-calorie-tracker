@@ -71,7 +71,7 @@ function settingsSheet(){
     <div class="sec-title">Backup</div>
     <div class="sub">${syncReady() ? "Uma cópia extra em arquivo, por garantia." : "Os dados ficam só neste aparelho/navegador."} ${last == null ? "Você ainda não exportou nenhum backup." : `Último backup há ${last} ${last === 1 ? "dia" : "dias"}.`}</div>
     <div class="row"><button class="btn sec" id="exp">${icon("download")} Exportar</button><button class="btn sec" id="imp">${icon("upload")} Importar</button></div>
-    <div class="note" style="margin-top:16px">${S.entries.length} registros de comida · ${Object.keys(S.products).length} produtos salvos · ${S.weights.length} pesagens · ${S.combos.length} combos<br>
+    <div class="note" style="margin-top:16px">${S.entries.length} registros de comida · ${Object.keys(S.products).length} produtos salvos · ${S.weights.length} pesagens · ${S.combos.length} combos · ${Object.keys(S.workouts).length} treinos<br>
     Dados de produtos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`);
   $("#calcBtn").onclick = goalCalcSheet;
   $("#syncBtn").onclick = syncSheet;
@@ -162,7 +162,7 @@ $("#importInput").onchange = async e => {
   let d; try { d = JSON.parse(await f.text()); } catch { return badBackup(); }
   if (!d || d.app !== "meu-dia") return badBackup();
   const n = normalize(d);
-  openSheet(`<h2>Importar backup?</h2><div class="sub">${n.entries.length} registros de comida, ${n.weights.length} pesagens, ${Object.keys(n.products).length} produtos, ${n.combos.length} combos.</div>
+  openSheet(`<h2>Importar backup?</h2><div class="sub">${n.entries.length} registros de comida, ${n.weights.length} pesagens, ${Object.keys(n.products).length} produtos, ${n.combos.length} combos, ${Object.keys(n.workouts).length} treinos.</div>
     <div class="row"><button class="btn sec" id="impMerge">Juntar com o atual</button><button class="btn danger" id="impRepl">Substituir tudo</button></div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button></div>`);
   $("#impRepl").onclick = () => { S = n; save(); applyTheme(); closeSheet(); renderAll(); toast("Backup restaurado"); };
@@ -173,6 +173,7 @@ $("#importInput").onchange = async e => {
     const wd = new Set(S.weights.map(w => w.date)); S.weights.push(...n.weights.filter(w => !wd.has(w.date)));
     S.water = {...n.water, ...S.water};
     S.train = {...n.train, ...S.train};
+    for (const k of NEW_KEYS) S[k] = {...n[k], ...S[k]}; // treinos, planos e exercícios: por id
     const ps = new Set(S.periods.map(p => p.start)); S.periods.push(...n.periods.filter(p => !ps.has(p.start)));
     const cids = new Set(S.combos.map(c => c.id)); S.combos.push(...n.combos.filter(c => !cids.has(c.id)));
     save(); closeSheet(); renderAll(); toast("Backup juntado");
