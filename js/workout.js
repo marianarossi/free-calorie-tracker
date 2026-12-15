@@ -16,8 +16,8 @@ const EX_LIB = (window.EXERCISES || []).map(([id, name, muscle, fam, mode, o = {
   ({id, name, muscle, fam: fam.split("|"), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || ""}));
 const EX_BY_ID = Object.fromEntries(EX_LIB.map(x => [x.id, x]));
 const CARDIO = window.CARDIO_TYPES || [["outro", "Cardio"]];
-/** músculos do treino: os do hábito (menos "corpo todo") + adutores */
-const WMUSCLES = [...MUSCLES.filter(m => m[0] !== "corpo" && m[0] !== "abdomen"), ["adutor", "Adutores"], ["abdomen", "Abdômen"]];
+/** músculos do treino: os mesmos do hábito do Diário (menos "corpo todo") */
+const WMUSCLES = MUSCLES.filter(m => m[0] !== "corpo");
 const muscleLabel = k => WMUSCLES.find(m => m[0] === k)?.[1] || "Outro";
 const MODES = {lado: ["kg por lado", "kg/lado"], halter: ["kg por halter", "kg/halter"], total: ["kg total (máquina, polia, barra)", "kg"],
   placa: ["placa ou nível da máquina", "nível"], corpo: ["peso do corpo (+ carga extra)", "+kg"]};
@@ -138,7 +138,7 @@ function markHabit(w){
   const did = w.items.filter(it => doneSets(it).length);
   const mus = MUSCLES.map(m => m[0]).filter(k => did.some(it => it.muscle === k));
   if (did.length){
-    if (!cur) S.train[date] = mus.length ? {type: "musc", muscles: mus} : {type: "musc"};
+    if (!cur || cur.type !== "musc") S.train[date] = mus.length ? {type: "musc", muscles: mus} : {type: "musc"}; // musculação ganha de cardio/outro
     else if (cur.type === "musc"){
       const u = new Set([...(cur.muscles || []), ...mus]), all = MUSCLES.map(m => m[0]).filter(k => u.has(k));
       if (all.length !== (cur.muscles || []).length) S.train[date] = {...cur, muscles: all};

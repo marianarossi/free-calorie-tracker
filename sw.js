@@ -1,5 +1,5 @@
 // Service worker: guarda o app pra abrir rápido e offline. A API do Open Food Facts nunca é guardada aqui.
-const CACHE = "meudia-v13";
+const CACHE = "meudia-v14";
 const SHELL = ["./", "index.html", "style.css", "foods.js", "exercises.js",
   "js/core.js", "js/food.js", "js/diary.js", "js/scanner.js", "js/weight.js", "js/progress.js", "js/workout.js", "js/settings.js", "js/sync.js", "js/health.js", "js/main.js",
   "vendor/zxing.min.js", "vendor/fonts/bricolage-latin.woff2", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];

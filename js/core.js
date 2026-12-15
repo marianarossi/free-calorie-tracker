@@ -229,7 +229,7 @@ function streaks(dates){
 const TRAIN_TYPES = [["musc", "Musculação", "dumbbell"], ["cardio", "Cardio", "run"], ["esporte", "Esporte", "ball"], ["outro", "Outro", "bolt"]];
 /** grupos musculares da musculação: S.train[d] = {type: "musc", muscles: ["peito", "triceps"]} */
 const MUSCLES = [["peito", "Peito"], ["costas", "Costas"], ["ombro", "Ombros"], ["biceps", "Bíceps"], ["triceps", "Tríceps"], ["quadriceps", "Quadríceps"],
-  ["posterior", "Posterior de coxa"], ["gluteo", "Glúteos"], ["panturrilha", "Panturrilha"], ["abdomen", "Abdômen"], ["corpo", "Corpo todo"]];
+  ["posterior", "Posterior de coxa"], ["gluteo", "Glúteos"], ["adutor", "Adutores"], ["panturrilha", "Panturrilha"], ["abdomen", "Abdômen"], ["corpo", "Corpo todo"]];
 const muscleNames = tr => (Array.isArray(tr?.muscles) ? tr.muscles : []).map(m => MUSCLES.find(x => x[0] === m)?.[1]).filter(Boolean);
 /** último dia (até 'before', sem contar ele) em que cada músculo foi treinado */
 function muscleLast(before = "9999-12-31"){
