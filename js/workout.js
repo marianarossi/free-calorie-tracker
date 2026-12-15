@@ -12,11 +12,8 @@
                  pros da biblioteca, só {note} (ex.: "banco na posição 4")
    Biblioteca e planos prontos: exercises.js. Treino NÃO soma calorias no dia.
    ========================================================= */
-const EX_HELP = window.EX_HELPERS || {};
-/** músculos que ajudam: pelo id, senão pelas famílias (só pro desenho do corpo) */
-const exHelpers = (id, muscle, fam) => [...new Set(EX_HELP[id] || fam.flatMap(f => EX_HELP[f] || []))].filter(m => m !== muscle);
 const EX_LIB = (window.EXERCISES || []).map(([id, name, muscle, fam, mode, o = {}]) =>
-  ({id, name, muscle, fam: fam.split("|"), sec: exHelpers(id, muscle, fam.split("|")), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || ""}));
+  ({id, name, muscle, fam: fam.split("|"), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || ""}));
 const EX_BY_ID = Object.fromEntries(EX_LIB.map(x => [x.id, x]));
 const CARDIO = window.CARDIO_TYPES || [["outro", "Cardio"]];
 /** músculos do treino: os mesmos do hábito do Diário (menos "corpo todo") */
@@ -30,7 +27,7 @@ const REST_C = 150, REST_I = 75; // descanso: compostos 2–3 min, isolados 1–
 function exInfo(id){
   const own = S.exercises[id], lib = EX_BY_ID[id];
   if (lib) return {...lib, note: own?.note || ""};
-  if (own?.name) return {id, name: own.name, muscle: own.muscle || "peito", fam: [], sec: [], mode: MODES[own.mode] ? own.mode : "total", c: !!own.c, uni: !!own.uni, t: !!own.t, aviso: "", note: own.note || "", mine: true};
+  if (own?.name) return {id, name: own.name, muscle: own.muscle || "peito", fam: [], mode: MODES[own.mode] ? own.mode : "total", c: !!own.c, uni: !!own.uni, t: !!own.t, aviso: "", note: own.note || "", mine: true};
   return null;
 }
 const allExercises = () => [...EX_LIB.map(x => exInfo(x.id)), ...Object.keys(S.exercises).filter(id => !EX_BY_ID[id] && S.exercises[id]?.name).map(exInfo)];
@@ -155,32 +152,6 @@ function markHabit(w){
   if (!bh.train && habitDay(date).train) habitCheck(date, bh);
 }
 
-/** quanto cada músculo trabalha num dia do plano (pelo número de séries); os que só ajudam ficam claros */
-function dayLevels(day){
-  const main = {}, help = new Set();
-  for (const x of day?.items || []){
-    const e = exInfo(x.ex); if (!e) continue;
-    main[e.muscle] = (main[e.muscle] || 0) + (+x.sets || 3);
-    for (const m of e.sec || []) help.add(m);
-  }
-  const max = Math.max(1, ...Object.values(main)), o = {};
-  for (const m of help) o[m] = .3;
-  for (const [k, v] of Object.entries(main)) o[k] = .5 + .5 * v / max;
-  return o;
-}
-/** o exercício: músculos no desenho, aviso, nota e um atalho pra vídeos do movimento */
-function exInfoSheet(ex, name){
-  const x = exInfo(ex) || {name, muscle: S.workouts[viewId]?.items.find(i => i.ex === ex)?.muscle || "peito", sec: []};
-  const help = (x.sec || []).map(m => muscleLabel(m).toLowerCase());
-  const q = encodeURIComponent(`${x.name || name} execução`);
-  openSheet(`<h2>${esc(x.name || name)}</h2>
-    <div class="exfig">${bodySVG(exLevels(x), "both")}</div>
-    <div class="exmus"><span><i class="dot"></i>Principal: <b>${esc(muscleLabel(x.muscle))}</b></span>${help.length ? `<span><i class="dot lt"></i>Ajudam: ${esc(help.join(", "))}</span>` : ""}</div>
-    ${x.aviso ? `<div class="wxn warn">${esc(x.aviso)}</div>` : ""}${x.note ? `<div class="wxn">${icon("note")}${esc(x.note)}</div>` : ""}
-    <a class="btn sec full exvid" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">${icon("play")} Ver vídeos de como fazer</a>
-    <div class="row"><button class="btn sec" id="exiProg">${icon("chart")} Progresso</button><button class="btn sec" data-close>Fechar</button></div>`);
-  $("#exiProg").onclick = () => exHistorySheet(ex);
-}
 /** "fiz esse treino": marca um dia do plano como feito, sem séries (conta pra ordem do plano e pro hábito) */
 function quickDone(day, r, date = today()){
   const dup = workoutsSorted().find(w => w.date === date && w.dayId === day.id && wHasData(w));
@@ -212,8 +183,8 @@ function trainDaySheet(date){
   const others = r.days.filter(d => d !== sug && !ws.some(w => w.dayId === d.id));
   openSheet(`<h2>Treino · ${esc(label)}</h2>
     ${ws.length ? `<div class="sub">Feito ${esc(label)}:</div><div class="card flat tdlist">${ws.map(wRow).join("")}</div>` : `<div class="sub">${date === today() ? "Pela ordem do seu plano, hoje é:" : "Pela ordem do plano, nesse dia seria:"}</div>`}
-    ${sug ? `<div class="tdsug"><div class="thead"><div class="ttx"><small>dia ${r.days.indexOf(sug) + 1} de ${r.days.length}</small><b>${esc(sug.name)}</b>
-      <div class="tprev">${esc(sug.items.slice(0, 3).map(x => exInfo(x.ex)?.name || x.ex).join(" · "))}${sug.items.length > 3 ? ` +${sug.items.length - 3}` : ""}</div></div>${bodySVG(dayLevels(sug), "both", "hfig")}</div>
+    ${sug ? `<div class="tdsug"><small>dia ${r.days.indexOf(sug) + 1} de ${r.days.length}</small><b>${esc(sug.name)}</b>
+      <div class="tprev">${esc(sug.items.slice(0, 3).map(x => exInfo(x.ex)?.name || x.ex).join(" · "))}${sug.items.length > 3 ? ` +${sug.items.length - 3}` : ""}</div>
       <button class="btn lime full big" data-q="${sug.id}">${icon("check")} Fiz esse treino</button>
       <button class="btn ghostl full" data-reg="${sug.id}">${icon("dumbbell")} Registrar as séries</button></div>` : ""}
     <div class="sec-title">${ws.length ? "Fiz mais um" : "Fiz outro do plano"}</div>
@@ -269,10 +240,9 @@ function renderTrainHome(){
       <button class="btn lime full" data-t="continue">${icon("dumbbell")} Continuar</button></div>`;
   } else if (nd){
     const i = r.days.indexOf(nd), names = nd.items.map(x => exInfo(x.ex)?.name || x.ex);
-    h += `<div class="hero thero">${doneToday.length ? `<div class="tdone">${icon("check")} Hoje você já fez ${esc(doneToday.map(w => w.name).join(", "))}</div>` : ""}
-      <div class="thead"><div class="ttx"><small>próximo · dia ${i + 1} de ${r.days.length}</small><b>${esc(nd.name)}</b>
+    h += `<div class="hero thero">${doneToday.length ? `<div class="tdone">${icon("check")} Hoje você já fez ${esc(doneToday.map(w => w.name).join(", "))}</div>` : ""}<small>próximo · dia ${i + 1} de ${r.days.length}</small><b>${esc(nd.name)}</b>
       <div class="tprev">${esc(names.slice(0, 4).join(" · "))}${names.length > 4 ? ` <span>+${names.length - 4}</span>` : ""}</div>
-      <div class="tmeta">${nd.items.length} exercícios · ${daySets(nd)} séries</div></div>${bodySVG(dayLevels(nd), "both", "hfig")}</div>
+      <div class="tmeta">${nd.items.length} exercícios · ${daySets(nd)} séries</div>
       <button class="btn lime full big" data-t="start" data-day="${nd.id}">${icon("dumbbell")} Começar</button>
       <button class="btn ghostl full" data-t="quick" data-day="${nd.id}">${icon("check")} Já fiz, só marcar como feito</button>
       <div class="dchips">${r.days.map((d, j) => d === nd ? "" : `<button data-t="start" data-day="${d.id}"><i>${j + 1}</i>${esc(d.name)}</button>`).join("")}</div></div>`;
@@ -315,7 +285,7 @@ function weekHTML(r){
   const cardioMin = ws.reduce((n, w) => n + (w.cardio || []).reduce((m, c) => m + (+c.min || 0), 0), 0);
   if (!ws.length) return "";
   return `<div class="sec-title"><span>Esta semana</span><span>${ws.length} ${ws.length === 1 ? "treino" : "treinos"} · ${total} séries${cardioMin ? ` · ${cardioMin} min cardio` : ""}</span></div>
-    <div class="card vol"><div class="vfig">${bodySVG(Object.fromEntries(rows.map(([k]) => [k, Math.min(1, .3 + .7 * cnt[k] / 10)])), "both")}</div>${rows.map(([k, l]) => { const v = cnt[k] || 0;
+    <div class="card vol">${rows.map(([k, l]) => { const v = cnt[k] || 0;
       return `<div class="vr${v >= 10 ? " ok" : ""}"><span>${l}</span><div class="vt"><i class="zone"></i><i class="vf" style="width:${Math.min(100, v / 20 * 100)}%"></i></div><b>${v}</b></div>`; }).join("")}
     ${missing.length ? `<div class="vmiss">Ainda não nesta semana: ${esc(missing.join(", "))}</div>` : ""}
     <div class="note">Séries válidas (sem aquecimento) desde segunda. A faixa clara é o alvo comum: 10 a 20 por músculo na semana. Em déficit, manter a força já é ótimo.</div></div>`;
@@ -373,7 +343,7 @@ function itemHTML(w, it){
   const pend = it.sets.filter(s => !s.done);
   const same = last && pend.length && it.sets.every((s, i) => s.done || (last.sets[i] && +s.kg === +last.sets[i].kg && +s.reps === +last.sets[i].reps));
   return `<div class="wx${allDone ? " ok" : ""}" data-it="${it.id}">
-    <div class="wxh"><button class="wxfig" data-a="info" aria-label="Músculos e como fazer">${bodyMini(exLevels(x || {muscle: it.muscle}), it.muscle)}</button><button class="wxt" data-a="${allDone ? "toggle" : "hist"}"><small>${esc(muscleLabel(it.muscle))}${tgt ? " · " + esc(tgt) : ""}</small><b>${esc(it.name)}</b></button>
+    <div class="wxh"><button class="wxt" data-a="${allDone ? "toggle" : "hist"}"><small>${esc(muscleLabel(it.muscle))}${tgt ? " · " + esc(tgt) : ""}</small><b>${esc(it.name)}</b></button>
       <button class="round sm" data-a="swap" aria-label="Trocar exercício">${icon("refresh")}</button><button class="round sm ghost" data-a="more" aria-label="Opções do exercício">${icon("more")}</button></div>
     <div class="wxl">${last ? `última, ${esc(relDay(last.w.date))}: <b>${esc(last.sets.map(s => setTxt(s, last.it)).join(" · "))}</b>${last.it.mode !== it.mode ? ` (${esc(MODES[last.it.mode]?.[1] || "")})` : ""}` : "primeira vez: anote o peso e as repetições"}</div>
     ${x?.note ? `<div class="wxn">${icon("note")}${esc(x.note)}</div>` : ""}${x?.aviso ? `<div class="wxn warn">${esc(x.aviso)}</div>` : ""}
@@ -429,7 +399,6 @@ $("#trainBody").addEventListener("click", e => {
   }
   if (a === "hist") return exHistorySheet(it.ex);
   if (a === "swap") return swapItem(w.id, it.id);
-  if (a === "info") return exInfoSheet(it.ex, it.name);
   if (a === "more") return itemMenu(w.id, it.id);
   if (a === "setmenu") return setMenu(w.id, it.id, si);
   if (a === "r-" || a === "r+"){
@@ -514,7 +483,6 @@ function itemMenu(wid, itId){
   const idx = w.items.indexOf(it), x = exInfo(it.ex);
   const go = fn => () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet(); fn(W, I); saveW(W); closeSheet(); renderTrain(); };
   actionSheet(it.name, [
-    {icon: "body", label: "Músculos e como fazer", sub: "desenho do corpo e vídeos do movimento", fn: () => exInfoSheet(it.ex, it.name)},
     {icon: "chart", label: "Ver progresso", sub: "histórico, recordes e gráfico", fn: () => exHistorySheet(it.ex)},
     {icon: "refresh", label: "Trocar por outro", sub: "só hoje ou no plano", fn: () => swapItem(wid, itId)},
     {icon: "scale", label: "Como anotar o peso", sub: MODES[it.mode][0], fn: () => modeSheet(wid, itId)},
@@ -632,7 +600,7 @@ function exPicker({title, sub = "", cur = null, onPick}){
     <div class="sfield">${icon("search")}<input type="search" id="exQ" placeholder="Buscar exercício" autocomplete="off"></div>
     <div class="chips mchips" id="exMus"><button data-m="" class="chip${mus ? "" : " on"}">Todos</button>${WMUSCLES.map(([k, l]) => `<button data-m="${k}" class="chip${mus === k ? " on" : ""}">${l}</button>`).join("")}</div>
     <div class="results" id="exList"></div>`);
-  const row = x => `<button class="res" data-ex="${esc(x.id)}"><span class="pfig">${bodyMini(exLevels(x), x.muscle)}</span><span class="nm"><div>${esc(x.name)}${x.mine ? `<span class="tag">meu</span>` : ""}</div><small>${esc(muscleLabel(x.muscle))} · ${esc(MODES[x.mode]?.[1] || "kg")}${x.uni ? " · unilateral" : ""}${x.note ? " · " + esc(x.note) : ""}${x.aviso ? ` · <span class="warn-t">${esc(x.aviso)}</span>` : ""}</small></span>${x.id === cur ? `<span class="tag">atual</span>` : ""}</button>`;
+  const row = x => `<button class="res" data-ex="${esc(x.id)}"><span class="nm"><div>${esc(x.name)}${x.mine ? `<span class="tag">meu</span>` : ""}</div><small>${esc(muscleLabel(x.muscle))} · ${esc(MODES[x.mode]?.[1] || "kg")}${x.uni ? " · unilateral" : ""}${x.note ? " · " + esc(x.note) : ""}${x.aviso ? ` · <span class="warn-t">${esc(x.aviso)}</span>` : ""}</small></span>${x.id === cur ? `<span class="tag">atual</span>` : ""}</button>`;
   const draw = () => {
     const all = allExercises(), words = norm(q).split(/\s+/).filter(Boolean);
     let h = "";

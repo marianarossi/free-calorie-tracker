@@ -103,17 +103,6 @@ window.EXERCISES = [
 ];
 
 // Tipos de cardio (registra minutos e, se quiser, as kcal do relógio: não entram nas calorias do dia)
-// Músculos que ajudam (aparecem mais claros no desenho do corpo). Por família; um id aqui vale mais que a família.
-// Não contam nas séries da semana nem no hábito: lá vale só o músculo principal.
-window.EX_HELPERS = {
-  "supino-reto": ["triceps", "ombro"], "supino-inclinado": ["ombro", "triceps"], "crucifixo": ["ombro"],
-  "desenvolvimento": ["triceps"], "crucifixo-inverso": ["costas"],
-  "puxada": ["biceps", "ombro"], "remada": ["biceps", "ombro"], "pullover": ["triceps"],
-  "agachamento": ["gluteo", "adutor"], "leg-press": ["gluteo", "adutor"], "afundo": ["gluteo", "adutor", "posterior"],
-  "flexora": ["panturrilha"], "terra": ["gluteo", "costas"], "gluteo": ["posterior"],
-  "flexao": ["triceps", "ombro", "abdomen"], "mergulho-maquina": ["peito", "ombro"], "face-pull": ["costas"],
-  "abducao-inclinada": [], "abdutora": [], "elevacao-pernas": [], "barra-fixa": ["biceps", "abdomen"],
-};
 window.CARDIO_TYPES = [["caminhada", "Caminhada inclinada"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
 
 // Planos prontos pra começar (depois cada pessoa edita o seu).
