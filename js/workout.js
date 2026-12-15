@@ -75,21 +75,42 @@ function wMinutes(w){
 function activeRoutine(){
   return S.routines[S.settings.routine] || Object.values(S.routines).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
 }
-/** o próximo dia do plano: o seguinte ao último feito (segue a ordem, não o dia da semana).
+/** o próximo dia do plano (segue a ordem, não o dia da semana). Cada volta do plano começa no dia 1 e o próximo é o
+    primeiro dia da volta que ainda não foi feito: fez um fora da ordem (perna no lugar de peito)? o próximo volta pro
+    que ficou pra trás e a semana se ajeita sozinha. Repetir um dia que já foi feito na volta começa outra volta.
     r.next = {day, at}: alguém escolheu o próximo à mão; vale até o próximo treino registrado depois disso.
-    until: pra um dia passado, conta só os treinos antes dele */
+    until: pra um dia passado, conta só os treinos antes dele.
+    Mesma regra no meudia.mjs (meu-dia-dados): mudou aqui, mude lá. */
 function nextDay(r, until){
   if (!r?.days.length) return null;
-  const last = workoutsSorted().filter(w => w.routineId === r.id && wHasData(w) && r.days.some(d => d.id === w.dayId) && (!until || w.date < until)).pop();
+  const ws = workoutsSorted().filter(w => w.routineId === r.id && wHasData(w) && r.days.some(d => d.id === w.dayId) && (!until || w.date < until));
+  const last = ws.at(-1);
   const pin = !until && r.next && r.days.find(d => d.id === r.next.day);
   if (pin && (!last || (last.createdAt || 0) < (+r.next.at || 0))) return pin;
-  if (!last) return r.days[0];
-  return r.days[(r.days.findIndex(d => d.id === last.dayId) + 1) % r.days.length];
+  const done = roundDone(r, ws);
+  return r.days.find(d => !done.has(d.id)) || r.days[0];
+}
+/** os dias do plano já feitos na volta atual (treinos em ordem) */
+function roundDone(r, ws){
+  let done = new Set(), prev = null;
+  for (const w of ws){
+    if (w.dayId === prev) continue; // o mesmo dia registrado duas vezes seguidas conta uma vez
+    if (done.has(w.dayId)) done = new Set();
+    done.add(w.dayId); prev = w.dayId;
+    if (r.days.every(d => done.has(d.id))) done = new Set();
+  }
+  return done;
+}
+/** muda um dia do plano de lugar (dir -1 sobe, +1 desce) */
+function moveDay(rid, id, dir){
+  const R = S.routines[rid], k = R?.days.findIndex(d => d.id === id) ?? -1, j = k + dir;
+  if (k < 0 || j < 0 || j >= R.days.length) return false;
+  const [d] = R.days.splice(k, 1); R.days.splice(j, 0, d); R.updatedAt = Date.now(); save(); return true;
 }
 const daySets = d => d.items.reduce((n, x) => n + (+x.sets || 0), 0);
 
 /* ---------- treino aberto ---------- */
-let viewId = null, trainHome = false, restOn = null;
+let viewId = null, trainHome = false, restOn = null, reorderOn = false;
 const openItems = new Set(), closedItems = new Set();
 const openWorkout = () => workoutsSorted().filter(w => w.date === today() && !w.done).pop() || null;
 function shownWorkout(){
@@ -261,10 +282,15 @@ function renderTrainHome(){
       <button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
   }
   if (r){
-    h += `<div class="sec-title"><span>${esc(r.name || "Meu plano")}</span><button class="linkish sm" data-t="templates">trocar</button></div>
-      <div class="card plist">${r.days.map((d, j) => `<button class="pday" data-t="day" data-day="${d.id}"><i>${j + 1}</i><span><b>${esc(d.name)}${d === nd && !open ? ` <em>próximo</em>` : ""}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span>${icon("right")}</button>`).join("")}
-      <button class="pday add" data-t="addday"><i>${icon("plus")}</i><span><b>Adicionar dia</b></span></button></div>
-      <div class="note">O app segue a ordem dos dias: o próximo é sempre o seguinte ao último que você fez. Dá pra escolher outro no cartão lá em cima, ou abrir um dia e deixá-lo como o próximo.</div>`;
+    const n = r.days.length, ro = reorderOn && n > 1;
+    h += `<div class="sec-title"><span>${esc(r.name || "Meu plano")}</span><span class="tacts">${n > 1 ? `<button class="linkish sm" data-t="reorder">${ro ? "pronto" : "mudar a ordem"}</button>` : ""}${ro ? "" : `<button class="linkish sm" data-t="templates">trocar</button>`}</span></div>
+      <div class="card plist${ro ? " ro" : ""}">${r.days.map((d, j) => ro
+        ? `<div class="pday"><i>${j + 1}</i><span><b>${esc(d.name)}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span>
+            <button class="round sm ghost" data-t="mv" data-dir="-1" data-day="${d.id}" aria-label="Subir ${esc(d.name)}"${j ? "" : " disabled"}>${icon("up")}</button><button class="round sm ghost" data-t="mv" data-dir="1" data-day="${d.id}" aria-label="Descer ${esc(d.name)}"${j < n - 1 ? "" : " disabled"}>${icon("down")}</button></div>`
+        : `<button class="pday" data-t="day" data-day="${d.id}"><i>${j + 1}</i><span><b>${esc(d.name)}${d === nd && !open ? ` <em>próximo</em>` : ""}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span>${icon("right")}</button>`).join("")}
+      ${ro ? "" : `<button class="pday add" data-t="addday"><i>${icon("plus")}</i><span><b>Adicionar dia</b></span></button>`}</div>
+      <div class="note">${ro ? "Use as setas pra mudar a ordem dos dias. O histórico continua ligado a cada dia."
+        : "O app segue a ordem dos dias. Fez um fora da ordem (ex.: perna no lugar de peito)? O próximo volta pro que ficou pra trás, e a semana se ajeita sozinha. Dá pra escolher outro no cartão lá em cima."}</div>`;
   }
   $("#trainBody").innerHTML = h;
 }
@@ -305,6 +331,8 @@ $("#trainBody").addEventListener("click", e => {
   else if (t === "exprog") exProgressSheet();
   else if (t === "day"){ const d = r?.days.find(x => x.id === b.dataset.day); if (d) dayEditor(r.id, structuredClone(d), false); }
   else if (t === "addday") dayEditor(r.id, {id: "d-" + uid(), name: "", items: []}, true);
+  else if (t === "reorder"){ reorderOn = !reorderOn; renderTrain(); }
+  else if (t === "mv" && r && moveDay(r.id, b.dataset.day, +b.dataset.dir)) renderTrain();
 });
 $("#trainTop").addEventListener("click", e => {
   if (e.target.closest("#tBack")) leaveWorkout();
@@ -737,6 +765,7 @@ function dayEditor(rid, draft, isNew){
         <button class="round sm ghost" data-a="up" aria-label="Subir"${i ? "" : " disabled"}>${icon("up")}</button><button class="round sm ghost" data-a="del" aria-label="Tirar">${icon("x")}</button></div></div>`; }).join("") || `<div class="empty">Nenhum exercício ainda.</div>`}</div>
     <button class="btn sec full" id="dAdd">${icon("plus")} Adicionar exercício</button>
     ${pos > 0 ? `<button class="linkish" id="dMove">${icon("up")} Fazer este dia antes do dia ${pos}</button>` : ""}
+    ${pos >= 0 && pos < r.days.length - 1 ? `<button class="linkish" id="dMoveDn">${icon("down")} Fazer este dia depois do dia ${pos + 2}</button>` : ""}
     ${pos >= 0 && nextDay(r)?.id !== draft.id ? `<button class="linkish" id="dNext">${icon("right")} Deixar este como o próximo treino</button>` : ""}
     <div class="row">${isNew ? `<button class="btn sec" data-close>Cancelar</button>` : `<button class="btn sec warn-t" id="dDel">${icon("trash")} Apagar dia</button>`}<button class="btn" id="dSave">Salvar</button></div>`);
   const sync = () => { draft.name = $("#dName").value; };
@@ -753,10 +782,7 @@ function dayEditor(rid, draft, isNew){
     else if (b.dataset.a === "swap") exPicker({title: "Trocar exercício", cur: draft.items[i].ex, onPick: ex => { draft.items[i].ex = ex; dayEditor(rid, draft, isNew); }});
   };
   $("#dAdd").onclick = () => { sync(); exPicker({title: "Adicionar ao dia", onPick: ex => { const c = exInfo(ex)?.c; draft.items.push({ex, sets: 3, reps: c ? [8, 12] : [10, 15]}); dayEditor(rid, draft, isNew); }}); };
-  if ($("#dMove")) $("#dMove").onclick = () => {
-    const R = S.routines[rid], k = R.days.findIndex(d => d.id === draft.id); if (k < 1) return;
-    const [d] = R.days.splice(k, 1); R.days.splice(k - 1, 0, d); R.updatedAt = Date.now(); save(); renderTrain(); sync(); dayEditor(rid, draft, isNew);
-  };
+  for (const [sel, dir] of [["#dMove", -1], ["#dMoveDn", 1]]) if ($(sel)) $(sel).onclick = () => { sync(); if (moveDay(rid, draft.id, dir)) renderTrain(); dayEditor(rid, draft, isNew); };
   if ($("#dNext")) $("#dNext").onclick = () => {
     const R = S.routines[rid]; if (!R) return closeSheet();
     R.next = {day: draft.id, at: Date.now()}; R.updatedAt = Date.now(); save(); closeSheet(); renderTrain();

@@ -806,3 +806,6 @@ body:has(.restpill:not(.hidden)) .toast{bottom:calc(160px + env(safe-area-inset-
 .tdrow b{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tdrow small{color:var(--muted);font-size:12.5px}
 #tdOther .ic{width:15px;height:15px;margin:-2px 2px 0 0}
+.sec-title .tacts{display:flex;gap:14px}
+.plist.ro .pday{cursor:default;gap:8px}
+.plist.ro .pday .round:disabled{opacity:.3}
