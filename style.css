@@ -103,6 +103,8 @@ h1{font:800 34px/1.02 var(--display);margin:2px 0 0;letter-spacing:-.025em}
 .hero-side div{display:flex;flex-direction:column}
 .hero-side span{font-size:12px;color:var(--on-forest-2);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
 .hero-side b{font:700 22px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.hero-side button{display:flex;flex-direction:column;align-items:flex-start;border:0;background:none;padding:0;margin:0;text-align:left;cursor:pointer}
+.hero-side button span{text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
 .macros{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .macros{grid-template-columns:repeat(3,minmax(0,1fr))}
 .mac{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;column-gap:7px;row-gap:6px;background:rgba(255,255,255,.06);border-radius:16px;padding:10px}
@@ -609,3 +611,37 @@ input.miss{border-color:var(--carb);border-style:dashed;background:color-mix(in 
 .wpitems i.stale{opacity:.6}
 .wpitems b{color:var(--carb)}
 .wpadd{padding:8px 0 0;font-size:13px}
+
+/* de onde veio cada nutriente */
+.macros .mac{border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;width:100%;transition:transform .12s}
+.bars .bar{display:block;width:100%;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .12s}
+.macros .mac:active,.bars .bar:active,.hero-side button:active{transform:scale(.97)}
+.nmeals{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.nmeals span{background:var(--bg);border-radius:99px;padding:5px 11px;font-size:12.5px;color:var(--muted)}
+.nmeals b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.nlist{display:grid;gap:6px}
+.nrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:var(--bg);border-radius:14px;padding:11px 13px 13px;text-align:left;cursor:pointer;overflow:hidden;font:inherit}
+.nrow>i{position:absolute;left:0;bottom:0;height:3px;border-radius:0 3px 3px 0;background:var(--nc)}
+.nname{display:flex;flex-direction:column;min-width:0}
+.nname b{font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nname small,.nval small{font-size:12px;color:var(--muted)}
+.nval{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.nval b{font:700 15px/1.2 var(--display);font-variant-numeric:tabular-nums}
+.nrow.pl{background:none;border:1.5px dashed var(--line)}
+.nsec{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 6px}
+.nsheet .sub b{color:var(--ink)}
+
+/* musculação: músculos */
+.quick.mus button{display:inline-flex;align-items:baseline;gap:6px}
+.quick.mus button small{font-size:11.5px;font-weight:600;color:var(--muted)}
+.quick.mus button.on small{color:inherit;opacity:.7}
+.mus4{margin-top:12px}
+.mus4h{font-size:13px;font-weight:700;margin-bottom:8px}
+.mus4h small{font-weight:500;color:var(--muted)}
+.mus4g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mus4g div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:6px;background:var(--soft);border-radius:12px;padding:8px 10px}
+.mus4g b{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mus4g span{font:800 15px/1 var(--display);font-variant-numeric:tabular-nums;color:var(--lime-ink,var(--ink))}
+.mus4g small{grid-column:1/-1;font-size:11.5px;color:var(--muted)}
+.mus4g .never{opacity:.55}
+

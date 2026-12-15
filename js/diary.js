@@ -72,9 +72,9 @@ function habitCheck(date, beforeHabits, beforeStreak){
 
 /* ---------- hábitos do dia ---------- */
 function renderHabits(){
-  const h = habitDay(curDate), tr = S.train[curDate], tt = TRAIN_TYPES.find(t => t[0] === tr?.type);
+  const h = habitDay(curDate), tr = S.train[curDate], tt = TRAIN_TYPES.find(t => t[0] === tr?.type), mus = muscleNames(tr);
   const items = [
-    ["train", tr ? (tt?.[1] || "Treinei") : "Treino", tr ? "feito" : "toque pra marcar", tt?.[2] || "dumbbell"],
+    ["train", tr ? (tt?.[1] || "Treinei") : "Treino", tr ? (mus.length ? mus.join(", ").toLowerCase() : tr.type === "musc" ? "toque pra pôr os músculos" : "feito") : "toque pra marcar", tt?.[2] || "dumbbell"],
     ["water", "Água", h.water ? "meta batida" : `${fmt((S.water[curDate] || 0) / 1000, 1)} de ${fmt((S.settings.waterGoal || 2000) / 1000, 1)} L`, "drop"],
     ["log", "Registro", h.log ? "feito" : "nada ainda", "note"],
   ];
@@ -98,9 +98,32 @@ function trainSheet(date){
     if (v) habitCheck(date, bh); else toast("Treino desmarcado");
   };
   actionSheet(date === today() ? "Treinou hoje?" : `Treino · ${dateLabel(date)}`, [
-    ...TRAIN_TYPES.map(([k, l, ic]) => ({icon: ic, label: l, sub: cur?.type === k ? "marcado" : "", fn: () => set({type: k})})),
+    ...TRAIN_TYPES.map(([k, l, ic]) => ({icon: ic, label: l, sub: cur?.type !== k ? (k === "musc" ? "escolha os músculos" : "") : muscleNames(cur).length ? "marcado · " + muscleNames(cur).join(", ").toLowerCase() : "marcado",
+      fn: () => k === "musc" ? muscleSheet(date) : set({type: k})})),
     ...(cur ? [{icon: "x", label: "Não treinei", danger: true, fn: () => set(null)}] : []),
   ]);
+}
+
+/** musculação: quais músculos (pode marcar vários) */
+function muscleSheet(date){
+  const cur = S.train[date], sel = new Set(cur?.type === "musc" && Array.isArray(cur.muscles) ? cur.muscles : []), last = muscleLast(date);
+  const ago = d => { const n = daysBetween(d, date); return n <= 1 ? "ontem" : n < 60 ? `há ${n} d` : "faz tempo"; };
+  openSheet(`<h2>Musculação · ${esc(dateLabel(date))}</h2><div class="sub">Quais músculos você treinou? Pode marcar mais de um.</div>
+    <div class="quick mus" id="musPick">${MUSCLES.map(([k, l]) => `<button data-mu="${k}" class="${sel.has(k) ? "on" : ""}" aria-pressed="${sel.has(k)}">${l}${last[k] ? `<small>${ago(last[k])}</small>` : ""}</button>`).join("")}</div>
+    <div class="note">O número mostra quando você treinou esse músculo pela última vez.</div>
+    <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="musSave">Salvar</button></div>`);
+  $("#musPick").onclick = e => {
+    const b = e.target.closest("[data-mu]"); if (!b) return;
+    const k = b.dataset.mu; sel.has(k) ? sel.delete(k) : sel.add(k);
+    b.classList.toggle("on", sel.has(k)); b.setAttribute("aria-pressed", sel.has(k)); buzz(8);
+  };
+  $("#musSave").onclick = () => {
+    const bh = habitDay(date), muscles = MUSCLES.map(m => m[0]).filter(k => sel.has(k));
+    S.train[date] = muscles.length ? {type: "musc", muscles} : {type: "musc"};
+    save(); closeSheet(); renderAll(); buzz();
+    habitCheck(date, bh);
+    toast(muscles.length ? `Treino de ${muscleNames(S.train[date]).join(", ").toLowerCase()} ✓` : "Musculação marcada ✓");
+  };
 }
 
 /* ---------- faixa da semana ---------- */
@@ -181,17 +204,48 @@ function renderHero(t, plan, vagueN = 0){
   // mini anéis
   $("#macros").innerHTML = [["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) => {
     const n = NUTS.find(x => x.k === k), gv = G[k] || n.goal, v = t[k], bad = n.limit && v > gv, done = !n.limit && v >= gv;
-    return `<div class="mac${bad ? " bad" : ""}${done ? " done" : ""}" style="--c:var(--${k})"><svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="21"/><circle class="val" cx="26" cy="26" r="21" style="stroke-dasharray:${clamp(v / gv, 0, 1) * MINI_C} ${MINI_C}"/></svg>
-      <span>${l}</span><b>${fmt(v, 0)}<small>/${fmt(gv, 0)}g</small></b></div>`;
+    return `<button class="mac${bad ? " bad" : ""}${done ? " done" : ""}" style="--c:var(--${k})" data-nut="${k}" aria-label="${l}: ver o que deu esse total"><svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="21"/><circle class="val" cx="26" cy="26" r="21" style="stroke-dasharray:${clamp(v / gv, 0, 1) * MINI_C} ${MINI_C}"/></svg>
+      <span>${l}</span><b>${fmt(v, 0)}<small>/${fmt(gv, 0)}g</small></b></button>`;
   }).join("");
   $("#bars").innerHTML = NUTS.filter(n => !["kcal", "prot", "carb", "gord"].includes(n.k)).map(n => {
     const gv = G[n.k] || n.goal, v = t[n.k], pc = Math.min(v / gv * 100, 100), bad = n.limit && v > gv;
-    return `<div class="bar${bad ? " over" : ""}"><div class="top2"><span>${esc(n.n.replace(/^d[ao]s quais /, ""))}${n.limit ? " <small>(limite)</small>" : ""}</span><span>${fmt(v, n.dec)} / ${fmt(gv, n.dec)} ${n.u}</span></div><div class="track"><div class="fill" style="width:${pc}%;background:var(${n.c})"></div></div></div>`;
+    return `<button class="bar${bad ? " over" : ""}" data-nut="${n.k}"><div class="top2"><span>${esc(n.n.replace(/^d[ao]s quais /, ""))}${n.limit ? " <small>(limite)</small>" : ""}</span><span>${fmt(v, n.dec)} / ${fmt(gv, n.dec)} ${n.u}</span></div><div class="track"><div class="fill" style="width:${pc}%;background:var(${n.c})"></div></div></button>`;
   }).join("");
   $("#bars").classList.toggle("hidden", !showAllNuts);
   $("#moreNuts").innerHTML = `${showAllNuts ? "Menos detalhes" : "Açúcares, saturadas, fibras e sal"} ${icon(showAllNuts ? "up" : "down")}`;
 }
 $("#moreNuts").onclick = () => { showAllNuts = !showAllNuts; renderDiary(); };
+$("#hero").addEventListener("click", e => { const b = e.target.closest("[data-nut]"); if (b) nutSheet(b.dataset.nut, curDate); });
+
+/* ---------- de onde veio cada nutriente (tocar em Proteína, Carbo, Comido…) ---------- */
+const NUT_LABEL = {kcal: "Calorias", prot: "Proteína", carb: "Carboidratos", gord: "Gordura"};
+const nutLabel = n => NUT_LABEL[n.k] || n.n.replace(/^d[ao]s quais /, "").replace(/^./, c => c.toUpperCase());
+function nutSheet(k, date = curDate){
+  const n = NUTS.find(x => x.k === k); if (!n) return;
+  const gv = S.goals[k] || n.goal, all = dayEntries(date), u = n.u === "kcal" ? " kcal" : " " + n.u;
+  const eaten = all.filter(e => !e.planned), plan = date < today() ? [] : all.filter(e => e.planned && !e.vague);
+  const val = e => num(e.n?.[k]), tot = eaten.reduce((s, e) => s + (val(e) || 0), 0);
+  const top = list => list.filter(e => val(e) > 0).sort((a, b) => val(b) - val(a));
+  const has = top(eaten), noData = eaten.filter(e => val(e) == null).length, pl = top(plan);
+  const diff = gv - tot;
+  const status = n.limit ? (diff < 0 ? `passou ${fmt(-diff, n.dec)}${u} do limite` : `sobram ${fmt(diff, n.dec)}${u} até o limite`)
+    : diff <= 0 ? "meta batida" : `faltam ${fmt(diff, n.dec)}${u}`;
+  const row = (e, cls = "") => {
+    const v = val(e), share = tot > 0 && !e.planned ? v / tot * 100 : 0;
+    return `<button class="nrow${cls}" data-eid="${e.id}"><span class="nname"><b>${esc(e.name.split(" · ")[0])}</b><small>${MEALS[e.meal ?? 4]}${e.grams ? ` · ${fmt(e.grams, 0)} ${esc(e.unit || "g")}` : ""}${e.est ? " · estimado" : ""}</small></span>
+      <span class="nval"><b>${fmt(v, n.dec)}${u}</b><small>${e.planned ? "planejado" : fmt(share, 0) + "%"}</small></span>${share ? `<i style="width:${share}%"></i>` : ""}</button>`;
+  };
+  const byMeal = MEALS.map((m, i) => [m, eaten.filter(e => (e.meal ?? 4) === i).reduce((s, e) => s + (val(e) || 0), 0)]).filter(x => x[1] > 0);
+  openSheet(`<div class="nsheet" style="--nc:var(${n.c})"><h2>${esc(nutLabel(n))}</h2>
+    <div class="sub">${esc(dateLabel(date))} · <b>${fmt(tot, n.dec)}</b> de ${fmt(gv, n.dec)}${u} · ${status}</div>
+    ${byMeal.length > 1 ? `<div class="nmeals">${byMeal.map(([m, v]) => `<span>${esc(m)} <b>${fmt(v, n.dec)}${u}</b></span>`).join("")}</div>` : ""}
+    ${has.length ? `<div class="nlist">${has.map(e => row(e)).join("")}</div>`
+      : `<div class="empty">${eaten.length ? `Nada do que você comeu ${date === today() ? "hoje" : "nesse dia"} tem ${esc(nutLabel(n).toLowerCase())}.` : `Nada registrado ${date === today() ? "hoje" : "nesse dia"} ainda.`}</div>`}
+    ${noData ? `<div class="note">${noData === 1 ? "1 item não tem" : `${noData} itens não têm`} esse dado no rótulo e ${noData === 1 ? "fica" : "ficam"} fora da conta.</div>` : ""}
+    ${pl.length ? `<div class="nsec">Planejado · ainda não conta</div><div class="nlist">${pl.map(e => row(e, " pl")).join("")}</div>` : ""}
+    <div class="row"><button class="btn sec" data-close>Fechar</button></div></div>`);
+  $("#sheet").onclick = e => { const b = e.target.closest("[data-eid]"); if (b) editEntrySheet(b.dataset.eid); };
+}
 (() => { // deslizar o hero pros lados troca o dia
   const h = $("#hero"); let st = null;
   h.addEventListener("touchstart", e => { st = {x: e.touches[0].clientX, y: e.touches[0].clientY}; }, {passive: true});

@@ -213,6 +213,16 @@ function streaks(dates){
   return {cur, best};
 }
 const TRAIN_TYPES = [["musc", "Musculação", "dumbbell"], ["cardio", "Cardio", "run"], ["esporte", "Esporte", "ball"], ["outro", "Outro", "bolt"]];
+/** grupos musculares da musculação: S.train[d] = {type: "musc", muscles: ["peito", "triceps"]} */
+const MUSCLES = [["peito", "Peito"], ["costas", "Costas"], ["ombro", "Ombros"], ["biceps", "Bíceps"], ["triceps", "Tríceps"], ["quadriceps", "Quadríceps"],
+  ["posterior", "Posterior de coxa"], ["gluteo", "Glúteos"], ["panturrilha", "Panturrilha"], ["abdomen", "Abdômen"], ["corpo", "Corpo todo"]];
+const muscleNames = tr => (Array.isArray(tr?.muscles) ? tr.muscles : []).map(m => MUSCLES.find(x => x[0] === m)?.[1]).filter(Boolean);
+/** último dia (até 'before', sem contar ele) em que cada músculo foi treinado */
+function muscleLast(before = "9999-12-31"){
+  const last = {};
+  for (const [d, tr] of Object.entries(S.train)) if (d < before && Array.isArray(tr?.muscles)) for (const m of tr.muscles) if (!last[m] || d > last[m]) last[m] = d;
+  return last;
+}
 function habitDay(d, logged = loggedDates()){
   return {train: !!S.train[d], water: (S.water[d] || 0) >= (S.settings.waterGoal || 2000), log: logged.has(d)};
 }

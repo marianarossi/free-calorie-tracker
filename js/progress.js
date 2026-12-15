@@ -34,7 +34,17 @@ function renderCal(){
       <div><i data-h="log"></i><b>${sLog.cur}</b><span>${sLog.cur === 1 ? "dia" : "dias"} seguidos registrando</span><small>recorde ${sLog.best}</small></div>
       <div><i data-h="water"></i><b>${sWater.cur}</b><span>${sWater.cur === 1 ? "dia" : "dias"} seguidos na meta de água</span><small>recorde ${sWater.best}</small></div>
       <div><i data-h="train"></i><b>${trainWeek}</b><span>${trainWeek === 1 ? "treino" : "treinos"} nesta semana</span><small>${trainMonth} no mês</small></div>
-    </div>`;
+    </div>${musclesHTML()}`;
+}
+/** musculação: quantas vezes cada músculo nas últimas 4 semanas e há quanto tempo */
+function musclesHTML(){
+  const t = today(), from = addDays(t, -27), last = muscleLast(addDays(t, 1)), cnt = {};
+  if (!Object.keys(last).length) return "";
+  for (const [d, tr] of Object.entries(S.train)) if (d >= from && d <= t && Array.isArray(tr?.muscles)) for (const m of tr.muscles) cnt[m] = (cnt[m] || 0) + 1;
+  const ago = d => { const n = daysBetween(d, t); return n === 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`; };
+  const list = MUSCLES.filter(([k]) => k !== "corpo" || last[k]).sort((a, b) => (last[b[0]] || "").localeCompare(last[a[0]] || ""));
+  return `<div class="mus4"><div class="mus4h">Musculação <small>últimas 4 semanas</small></div><div class="mus4g">${list.map(([k, l]) =>
+    `<div class="${last[k] ? "" : "never"}"><b>${l}</b><span>${cnt[k] ? `${cnt[k]}×` : "—"}</span><small>${last[k] ? ago(last[k]) : "nenhum registro"}</small></div>`).join("")}</div></div>`;
 }
 function cycleHTML(){
   const c = cycleInfo(), op = openPeriod();
