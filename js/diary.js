@@ -45,8 +45,10 @@ function renderDiary(){
   renderWater();
   renderHabits();
   renderHealth();
+  renderInsights();
   renderShortcuts();
   renderMeals(all, byDate);
+  renderDayDone(eaten);
   renderNag();
 }
 
@@ -269,13 +271,15 @@ function nutSheet(k, date = curDate, mf = null){
 })();
 
 /* ---------- água ---------- */
+const waterBottles = () => { const b = S.settings.waterBottles; return Array.isArray(b) && b.length ? b : [500, 750]; };
 function renderWater(){
   const ml = S.water[curDate] || 0, goal = S.settings.waterGoal || 2000, step = S.settings.waterStep || 250;
   const n = clamp(Math.ceil(goal / step), 1, 12), f = ml / step;
   $("#water").classList.toggle("done", ml >= goal);
   $("#water").innerHTML = `<div class="wh"><div class="wi">${icon("drop")}</div><div class="wt"><b>${fmt(ml / 1000, 2)} L</b><span>de ${fmt(goal / 1000, 2)} L de água${ml >= goal ? " ✓" : ""}</span></div>
       <button class="round sm" id="wMinus" aria-label="Tirar ${step} ml"${ml ? "" : " disabled"}>${icon("minus")}</button><button class="round sm solid" id="wPlus" aria-label="Mais ${step} ml">${icon("plus")}</button></div>
-    <div class="cups">${Array.from({length: n}, (_, i) => `<button class="cup" data-cup="${i}" aria-label="${(i + 1) * step} ml"><i style="height:${clamp(f - i, 0, 1) * 100}%"></i></button>`).join("")}${f > n ? `<span class="cup-more">+${fmt((ml - n * step) / 1000, 2)} L</span>` : ""}</div>`;
+    <div class="cups">${Array.from({length: n}, (_, i) => `<button class="cup" data-cup="${i}" aria-label="${(i + 1) * step} ml"><i style="height:${clamp(f - i, 0, 1) * 100}%"></i></button>`).join("")}${f > n ? `<span class="cup-more">+${fmt((ml - n * step) / 1000, 2)} L</span>` : ""}</div>
+    <div class="bottles">${waterBottles().map(b => `<button data-bottle="${b}">${icon("plus")}${fmt(b / 1000, 2)} L</button>`).join("")}</div>`;
 }
 function setWater(ml){
   const goal = S.settings.waterGoal || 2000, before = S.water[curDate] || 0;
@@ -291,6 +295,7 @@ $("#water").onclick = e => {
   const step = S.settings.waterStep || 250, ml = S.water[curDate] || 0;
   if (e.target.closest("#wPlus")) return setWater(ml + step);
   if (e.target.closest("#wMinus")) return setWater(ml - step);
+  const bt = e.target.closest("[data-bottle]"); if (bt){ setWater(ml + +bt.dataset.bottle); return toast(`+${fmt(+bt.dataset.bottle / 1000, 2)} L de água`, {label: "Desfazer", fn: () => setWater(Math.max(0, (S.water[curDate] || 0) - +bt.dataset.bottle))}); }
   const c = e.target.closest("[data-cup]"); if (!c) return;
   const target = (+c.dataset.cup + 1) * step;
   setWater(ml === target ? target - step : target);
@@ -395,6 +400,21 @@ function mealMenu(i){
   if (items.length) acts.push({icon: "trash", label: "Limpar refeição", danger: true, fn: () => removeEntries(items.map(e => e.id), `${MEALS[i]} limpo`)});
   actionSheet(MEALS[i], acts, dateLabel(curDate));
 }
+
+/* ---------- dia completo: tudo registrado (o gasto real usa só dias completos ou com calorias normais) ---------- */
+function renderDayDone(eaten){
+  const el = $("#dayDone"), d = curDate, t = today();
+  const show = eaten.length && (d < t || new Date().getHours() >= 19);
+  if (!show){ el.innerHTML = ""; return; }
+  const on = !!dayInfo(d).completo;
+  el.innerHTML = `<button class="daydone${on ? " on" : ""}" id="dayDoneBtn" aria-pressed="${on}">${icon(on ? "check" : "note")}<span><b>${on ? "Dia completo" : "Registrei tudo deste dia"}</b><small>${on ? "tudo registrado · toque pra desfazer" : "marca o dia como completo (ajuda o gasto real)"}</small></span></button>`;
+}
+$("#dayDone").onclick = e => {
+  if (!e.target.closest("#dayDoneBtn")) return;
+  const on = !dayInfo(curDate).completo;
+  setDayInfo(curDate, {completo: on}); buzz(8); renderDiary();
+  if (on) toast("Dia marcado como completo ✓");
+};
 
 /* ---------- adição rápida (só kcal/macros) ---------- */
 function quickSheet({entry, meal, name} = {}){

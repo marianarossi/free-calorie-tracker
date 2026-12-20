@@ -61,7 +61,7 @@
     <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4.5" y="2.5" width="15" height="19" rx="3"/><path d="M8 7h8M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18.5h7" stroke-width="2.2"/></symbol>
     <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></symbol>
     <symbol id="i-run" viewBox="0 0 24 24"><circle cx="14.5" cy="4.5" r="1.8"/><path d="m6 20 3.5-5 3 2.5V21M8 10.5l3-3 3.5 2.5 2.5 3H20M11 7.5l-1.5 6"/></symbol>
-    <symbol id="i-swim" viewBox="0 0 24 24"><circle cx="16.5" cy="6.5" r="1.8"/><path d="m5 12.5 5-3.5 3.5 3M3 16c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0M3 20c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2Z"/><path d="M19 3v3M17.5 4.5h3"/></symbol><symbol id="i-foot" viewBox="0 0 24 24"><path d="M8 14.5c-2 0-3-1.8-3-4.5S6 4 8 4s2.8 2.4 2.6 5.3c-.2 2.4-.6 5.2-2.6 5.2ZM8.2 17.5c.3 1.6-.4 2.5-1.6 2.5s-1.8-1.2-1.6-2.4M16 18.5c2 0 3-1.8 3-4.5S18 8 16 8s-2.8 2.4-2.6 5.3c.2 2.4.6 5.2 2.6 5.2Z"/></symbol><symbol id="i-swim" viewBox="0 0 24 24"><circle cx="16.5" cy="6.5" r="1.8"/><path d="m5 12.5 5-3.5 3.5 3M3 16c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0M3 20c1.5 1.2 3 1.2 4.5 0s3-1.2 4.5 0 3 1.2 4.5 0 3-1.2 4.5 0"/></symbol>
     <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M3.6 9.5h16.8M3.6 14.5h16.8"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6M14.5 3.5V7h4"/></symbol>
@@ -116,6 +116,8 @@
       <div class="bars hidden" id="bars"></div>
     </div>
 
+    <div id="insights"></div>
+
     <div class="card water" id="water"></div>
     <div class="card habits" id="habits"></div>
     <button class="card health hidden" id="health" aria-label="Passos e sono do iPhone"></button>
@@ -127,6 +129,7 @@
 
     <div id="dayEmpty"></div>
     <div id="meals"></div>
+    <div id="dayDone"></div>
     <div id="nag"></div>
     </div>
   </section>
@@ -140,6 +143,7 @@
   <!-- ===== PROGRESSO ===== -->
   <section id="view-progress" class="hidden">
     <header class="top"><div class="titlebtn"><small>como você está indo</small><h1>Progresso</h1></div></header>
+    <div id="preview"></div>
     <div class="card hcal" id="pcal"></div>
     <div class="seg big" id="pRange"><button data-r="7">7 dias</button><button data-r="30" class="on">30 dias</button><button data-r="90">90 dias</button></div>
     <div class="tiles" id="ptiles"></div>
@@ -149,6 +153,7 @@
     <div class="card"><div class="ch">Mais calorias no período</div><div id="ptop"></div></div>
     <div class="card" id="pwaterWrap"><div class="ch">Água</div><div id="pwater"></div></div>
     <div class="card hidden" id="phealthWrap"><div class="ch">Passos e sono <small>do iPhone</small></div><div id="phealth"></div></div>
+    <button class="promo alt" id="reportBtn"><svg class="ic"><use href="#i-download"/></svg><span><b>Resumo para a nutricionista</b><small>médias, peso, ciclo e treinos numa página pra imprimir ou salvar em PDF</small></span><svg class="ic"><use href="#i-right"/></svg></button>
   </section>
 
   <!-- ===== PESO ===== -->
@@ -159,6 +164,7 @@
       <div id="wprog"></div>
     </div>
     <div id="wforecast"></div>
+    <div id="wcycle"></div>
     <div class="card">
       <div class="seg" id="wRange">
         <button data-r="30" class="on">30 dias</button><button data-r="90">90 dias</button><button data-r="365">1 ano</button><button data-r="0">Tudo</button>
@@ -217,9 +223,12 @@
 <script src="js/weight.js" defer></script>
 <script src="js/progress.js" defer></script>
 <script src="js/workout.js" defer></script>
+<script src="js/trainviz.js" defer></script>
 <script src="js/settings.js" defer></script>
 <script src="js/sync.js" defer></script>
 <script src="js/health.js" defer></script>
+<script src="js/tips.js" defer></script>
+<script src="js/report.js" defer></script>
 <script src="js/main.js" defer></script>
 </body>
 </html>

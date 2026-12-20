@@ -23,7 +23,7 @@ function formulaTDEE(p = S.profile, kg = lastWeightKg()){
 }
 function calcGoals(p, kg){
   const tdee = formulaTDEE(p, kg); if (!tdee) return null;
-  const rate = num(p.rateKg) || 0, floor = p.sex === "m" ? 1500 : 1200;
+  const rate = num(p.rateKg) || 0, floor = Math.max(p.sex === "m" ? 1500 : 1200, num(p.minKcal) || 0);
   let kcal = tdee + rate * KCAL_PER_KG / 7, floored = false;
   if (kcal < floor){ kcal = floor; floored = true; }
   kcal = Math.round(kcal / 10) * 10;
@@ -52,7 +52,10 @@ function settingsSheet(){
     <div class="sec-title">Metas diárias</div>
     <div class="grid2">${NUTS.map(n => `<div><label class="f">${esc(n.n)} (${n.u})</label><input type="number" inputmode="decimal" id="g_${n.k}" value="${G[n.k]}"></div>`).join("")}
       <div><label class="f">Água (ml)</label><input type="number" inputmode="numeric" id="g_water" value="${st.waterGoal}"></div>
-      <div><label class="f">Tamanho do copo (ml)</label><input type="number" inputmode="numeric" id="g_step" value="${st.waterStep}"></div></div>
+      <div><label class="f">Tamanho do copo (ml)</label><input type="number" inputmode="numeric" id="g_step" value="${st.waterStep}"></div>
+      <div><label class="f">Garrafas (ml)</label><input type="text" inputmode="numeric" id="g_bottles" value="${esc(waterBottles().join(", "))}" placeholder="500, 750"></div>
+      <div><label class="f">Piso de calorias (kcal)</label><input type="number" inputmode="numeric" id="g_min" value="${P.minKcal ?? ""}" placeholder="ex.: 1400"></div></div>
+    <div class="note" style="text-align:left;margin:6px 2px 0">O piso é o mínimo combinado: o app não sugere metas abaixo dele e avisa quando o dia fica muito abaixo.</div>
     <button class="linkish" id="gReset">Voltar aos valores de referência da UE</button>
     <div class="sec-title">Horários das refeições</div>
     <div class="grid2">${DEFAULT_MEAL_TIMES.map((_, i) => `<div><label class="f">${MEALS[i]}</label><input type="time" id="mt_${i}" value="${mealTime(i)}"></div>`).join("")}</div>
@@ -66,6 +69,7 @@ function settingsSheet(){
     <div class="sec-title">Seus alimentos</div>
     <button class="promo alt" id="openCatalog">${icon("scan")}<span><b>Cadastrar produtos</b><small>escaneie o que você tem em casa pra lançar mais rápido depois</small></span>${icon("right")}</button>
     <div class="row"><button class="btn sec" id="openMine">${icon("box")} Meus produtos</button><button class="btn sec" id="openRecipe">${icon("pot")} Nova receita</button></div>
+    <button class="btn sec full" id="openPots">${icon("scale")} Meus potes (peso da vasilha)</button>
     <div class="sec-title">Sincronização</div>
     <button class="promo alt" id="syncBtn">${icon("refresh")}<span><b>${syncReady() ? "Sincronizando com o GitHub" : "Sincronizar com o GitHub"}</b><small id="syncStatus">${syncStatusHTML()}</small></span>${icon("right")}</button>
     <div class="sec-title">Backup</div>
@@ -81,6 +85,8 @@ function settingsSheet(){
     const w = num($("#g_water").value), s = num($("#g_step").value);
     S.settings.waterGoal = w && w >= 250 ? Math.round(w) : 2000;
     S.settings.waterStep = s && s >= 50 && s <= 1000 ? Math.round(s) : 250;
+    S.settings.waterBottles = String($("#g_bottles").value).split(/[^\d]+/).map(Number).filter(v => v >= 100 && v <= 3000).slice(0, 3);
+    const mk = num($("#g_min").value); if (mk && mk >= 800 && mk <= 4000) S.profile.minKcal = Math.round(mk); else delete S.profile.minKcal;
     S.profile.heightCm = num($("#hCm").value); S.profile.goalKg = num($("#gKg").value);
     S.settings.mealTimes = mealTimesOf(DEFAULT_MEAL_TIMES.map((_, i) => $("#mt_" + i).value));
     save(); closeSheet(); renderAll(); toast("Ajustes salvos");
@@ -93,6 +99,7 @@ function settingsSheet(){
   $("#openMine").onclick = myProductsSheet;
   $("#openCatalog").onclick = catalogStart;
   $("#openRecipe").onclick = () => newRecipe();
+  $("#openPots").onclick = () => potsSheet();
   $("#exp").onclick = exportData;
   $("#imp").onclick = () => { $("#importInput").value = ""; $("#importInput").click(); };
 }

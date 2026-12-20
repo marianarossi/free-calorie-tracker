@@ -71,4 +71,31 @@ window.GENERIC_FOODS = [
   ["Milbona High Protein drink baunilha (Lidl)",  65, 10.6, 5.2, 5.2, 0.2, 0.2, 0,   0.255, [["1 garrafa (330 ml)", 330]]],
   // Continente — EAN 5601312181767, emb. 400 g. Open Food Facts só tem kcal/proteína/hidratos/gordura (null = sem dado)
   ["Pizza Fresca 4 Queijos (Continente)",        259, 14.0, 28.4, null, 9.7, null, null, null, [["1/4 pizza", 100], ["1/2 pizza", 200], ["pizza inteira", 400]]],
+  // Comida de fora (restaurante, rodízio, festa): valores típicos aproximados (USDA/TACO e receitas comuns), por unidade.
+  // O último campo {est: true} faz o lançamento ficar marcado como estimado (≈).
+  ["Hot roll (sushi frito com cream cheese)",    260, 7.0, 28.0, 4.0, 13.0, 4.0, 1.0, 1.2,  [["1 peça", 30]], {est: true}],
+  ["Sashimi de salmão",                          208, 20.0, 0.0, 0.0, 13.0, 3.0, 0.0, 0.15, [["1 fatia", 12], ["1 fatia fina", 9]], {est: true}],
+  ["Sashimi de atum",                            115, 24.0, 0.0, 0.0, 1.0, 0.3, 0.0, 0.1,  [["1 fatia", 12]], {est: true}],
+  ["Niguiri de salmão",                          180, 8.0, 25.0, 3.0, 5.0, 1.0, 0.3, 0.8,  [["1 peça", 30]], {est: true}],
+  ["Hosomaki (salmão ou pepino)",                150, 4.0, 30.0, 4.0, 1.5, 0.3, 0.8, 0.9,  [["1 peça", 20]], {est: true}],
+  ["Uramaki (califórnia, salmão)",               175, 5.0, 25.0, 4.0, 6.0, 1.0, 1.0, 1.0,  [["1 peça", 25]], {est: true}],
+  ["Temaki de salmão",                           180, 8.0, 24.0, 3.0, 6.0, 1.5, 1.0, 0.9,  [["1 temaki", 120]], {est: true}],
+  ["Gyoza de frango (na chapa)",                 200, 9.0, 24.0, 2.0, 7.0, 1.5, 1.5, 1.1,  [["1 peça", 20]], {est: true}],
+  ["Rolinho primavera frito",                    240, 5.0, 26.0, 3.0, 13.0, 2.0, 2.0, 1.0,  [["1 rolinho", 50]], {est: true}],
+  ["Camarão empanado frito (tempurá)",           240, 11.0, 18.0, 1.0, 14.0, 2.0, 0.8, 1.0, [["1 grande", 45], ["1 pequeno", 25]], {est: true}],
+  ["Camarão cozido",                             99, 24.0, 0.2, 0.0, 0.3, 0.1, 0.0, 0.6,   [["1 camarão", 10]], {est: true}],
+  ["Edamame cozido",                             121, 12.0, 9.0, 2.0, 5.0, 0.6, 5.0, 0.02, [["1 porção", 100]], {est: true}],
+  ["Sopa missô",                                 35, 2.5, 3.0, 1.0, 1.4, 0.3, 0.5, 1.6,   [["1 tigela", 240]], {est: true}],
+  ["Shoyu tradicional",                          53, 8.0, 5.0, 0.4, 0.0, 0.0, 0.8, 14.5,  [["1 colher de chá", 6], ["1 colher de sopa", 16]], {est: true}],
+  ["Pizza de restaurante (margherita)",          250, 11.0, 30.0, 3.0, 9.0, 4.0, 2.0, 1.3,  [["1 fatia", 110]], {est: true}],
+  ["Pizza de restaurante (pepperoni, chouriço)", 280, 12.0, 29.0, 3.0, 12.0, 5.0, 2.0, 1.6, [["1 fatia", 110]], {est: true}],
+  ["Hambúrguer de restaurante (pão, carne, queijo)", 260, 14.0, 22.0, 5.0, 13.0, 5.5, 1.3, 1.3, [["1 hambúrguer", 220]], {est: true}],
+  ["Batata frita (restaurante)",                 312, 3.4, 41.0, 0.3, 15.0, 2.3, 3.8, 0.5,  [["porção pequena", 80], ["porção média", 120]], {est: true}],
+  ["Bifana (pão com carne de porco)",            230, 15.0, 22.0, 2.0, 9.0, 3.0, 1.0, 1.2,  [["1 bifana", 180]], {est: true}],
+  ["Coxinha de frango",                          280, 10.0, 30.0, 1.0, 13.0, 3.0, 1.5, 1.2, [["1 de festa", 25], ["1 grande", 80]], {est: true}],
+  ["Pastel de nata",                             320, 5.0, 37.0, 18.0, 17.0, 8.0, 0.5, 0.3, [["1 pastel", 60]], {est: true}],
+  ["Croissant simples",                          406, 8.0, 46.0, 11.0, 21.0, 12.0, 2.6, 1.0, [["1 croissant", 60]], {est: true}],
+  ["Bolo de festa (pão de ló com recheio)",      290, 4.5, 42.0, 28.0, 11.0, 5.0, 0.6, 0.4, [["1 fatia", 90]], {est: true}],
+  ["Brigadeiro",                                 430, 4.0, 60.0, 55.0, 18.0, 10.0, 1.5, 0.15, [["1 brigadeiro", 15]], {est: true}],
+
 ];
