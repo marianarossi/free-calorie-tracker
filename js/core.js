@@ -85,6 +85,8 @@ function normalize(d){
     workouts: objOf(d.workouts, w => w && typeof w.date === "string" && Array.isArray(w.items)),
     routines: objOf(d.routines, r => r && Array.isArray(r.days)),
     exercises: objOf(d.exercises, x => x && typeof x === "object"),
+    days: objOf(d.days, x => x && typeof x === "object"),   // por data: {completo?, fome? (1–5), energia? (1–5), nota?}
+    tips: objOf(d.tips, x => x && typeof x === "object" && typeof x.text === "string"), // dicas gravadas pelo Claude: {id, date, ate?, title, text, cat}
     periods: arr(d.periods).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.start) && (!p.end || (/^\d{4}-\d{2}-\d{2}$/.test(p.end) && p.end >= p.start))),
     settings: {...DEFAULT_SETTINGS, ...obj(d.settings), mealTimes: mealTimesOf(obj(d.settings).mealTimes)},
   };
@@ -126,7 +128,7 @@ const byKey = (list, f) => Object.fromEntries((list || []).map(x => [f(x), x]));
 const entryKey = e => e.id || "~" + JSON.stringify(e);
 const LIST_KEYS = {entries: entryKey, weights: w => w.date, periods: p => p.start, combos: c => c.id || "~" + JSON.stringify(c)};
 /** treinos (por id), planos e exercícios próprios: chegaram depois, versões antigas do app e da ferramenta não conhecem */
-const NEW_KEYS = ["workouts", "routines", "exercises"];
+const NEW_KEYS = ["workouts", "routines", "exercises", "days", "tips"];
 /** coleções que são objetos {id: item} e contam item a item na trava de apagar */
 const OBJ_LISTS = ["products", ...NEW_KEYS];
 /** um documento gravado por uma versão antiga não tem as chaves novas: isso não quer dizer "apagou tudo", e sim "não sabia delas".
@@ -135,11 +137,48 @@ function fillMissing(raw, from){
   if (raw && typeof raw === "object" && from) for (const k of NEW_KEYS) if (!(k in raw) && from[k]) raw[k] = from[k];
   return raw;
 }
+/* ---------- treinos: os dois lados mexeram no mesmo treino (ex.: ela marca séries no celular enquanto o Claude lança
+   outras) → junta exercício por exercício e série por série, em vez de um lado apagar o que o outro fez.
+   Série feita é reconhecida pela hora em que foi marcada (at). */
+const setKey = s => s && s.done && s.at ? "a" + s.at + ":" + s.kg + "x" + s.reps : null;
+function mergeSets(b = [], l = [], r = [], prefer){
+  const [P, O] = prefer === "remote" ? [r, l] : [l, r];
+  const inB = new Set(b.map(setKey).filter(Boolean)), inO = new Set(O.map(setKey).filter(Boolean)), inP = new Set(P.map(setKey).filter(Boolean));
+  // séries feitas que o outro lado apagou (existiam na base) saem; as que só o outro lado tem entram
+  const keep = P.filter(s => { const k = setKey(s); return !k || !inB.has(k) || inO.has(k); });
+  const add = O.filter(s => { const k = setKey(s); return k && !inB.has(k) && !inP.has(k); });
+  if (!add.length) return keep;
+  const done = [...keep.filter(s => s.done), ...add].sort((x, y) => (x.at || 0) - (y.at || 0)), pend = keep.filter(s => !s.done);
+  // cada série feita que chegou do outro lado ocupa o lugar de uma série ainda por fazer
+  return [...done, ...pend.slice(0, Math.max(0, pend.length - add.length))];
+}
+function mergeWorkout(b, l, r, prefer){
+  b = b || {};
+  const items = (o) => Object.fromEntries((o.items || []).map(it => [it.id, it]));
+  const bi = items(b), li = items(l), ri = items(r), mi = merge3(bi, li, ri, prefer);
+  for (const id of Object.keys(mi)) if (li[id] && ri[id] && jstr(li[id]) !== jstr(ri[id]) && jstr(li[id]) !== jstr(bi[id]) && jstr(ri[id]) !== jstr(bi[id])){
+    const pick = prefer === "remote" ? ri[id] : li[id];
+    mi[id] = {...pick, sets: mergeSets(bi[id]?.sets, li[id].sets, ri[id].sets, prefer)};
+  }
+  const order = [...(prefer === "remote" ? r : l).items || [], ...(prefer === "remote" ? l : r).items || []].map(it => it.id);
+  const cardio = o => Object.fromEntries((o.cardio || []).map((c, i) => [c.id || "~" + i, c]));
+  const cm = merge3(cardio(b), cardio(l), cardio(r), prefer), corder = [...(l.cardio || []), ...(r.cardio || [])].map((c, i) => c.id);
+  const rest = k => Object.fromEntries(Object.entries(k).filter(([x]) => x !== "items" && x !== "cardio"));
+  const top = merge3(rest(b), rest(l), rest(r), prefer);
+  // treino "terminado" de um lado e com série nova do outro: continua aberto se quem tem a série nova não fechou
+  return {...top, items: [...new Set(order)].filter(id => mi[id]).map(id => mi[id]), cardio: [...new Set(corder.filter(Boolean))].filter(id => cm[id]).map(id => cm[id]).concat(Object.entries(cm).filter(([k]) => k.startsWith("~")).map(([, c]) => c))};
+}
+function mergeWorkouts(b = {}, l = {}, r = {}, prefer){
+  const out = merge3(b, l, r, prefer);
+  for (const id of Object.keys(out)) if (l[id] && r[id] && jstr(l[id]) !== jstr(r[id]) && jstr(l[id]) !== jstr(b[id]) && jstr(r[id]) !== jstr(b[id]))
+    out[id] = mergeWorkout(b[id], l[id], r[id], prefer);
+  return out;
+}
 function mergeDocs(b, l, r, prefer){
   const hasBase = !!b; b = b || {};
   const out = {};
   for (const [k, f] of Object.entries(LIST_KEYS)) out[k] = Object.values(merge3(byKey(b[k], f), byKey(l[k], f), byKey(r[k], f), prefer));
-  for (const k of ["products", "train", "goals", "profile", "settings", ...NEW_KEYS]) out[k] = merge3(b[k], l[k], r[k], prefer);
+  for (const k of ["products", "train", "goals", "profile", "settings", ...NEW_KEYS]) out[k] = k === "workouts" ? mergeWorkouts(b[k], l[k], r[k], prefer) : merge3(b[k], l[k], r[k], prefer);
   out.water = mergeWater(hasBase ? b.water || {} : null, l.water, r.water, prefer);
   out.entries.sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0) || String(x.id).localeCompare(String(y.id)));
   out.weights.sort((x, y) => x.date.localeCompare(y.date));
@@ -297,7 +336,7 @@ const productYield = p => !p || p.cooked === 0 ? null : num(p.cooked) || (!p.gen
 const GENERICS = (window.GENERIC_FOODS || []).map((r, i) => ({
   id: "gen-" + i, name: r[0], generic: true, unit: "g",
   per100: {kcal:r[1], prot:r[2], carb:r[3], acuc:r[4], gord:r[5], sat:r[6], fibra:r[7], sal:r[8]},
-  units: r[9] || [],
+  units: r[9] || [], ...(r[10]?.est ? {est: true} : {}),
 }));
 function getProduct(id){ return S.products[id] || GENERICS.find(g => g.id === id) || null; }
 const entryName = p => p.brand && !p.name.includes(p.brand) ? `${p.name} · ${p.brand}` : p.name;
@@ -307,6 +346,7 @@ function makeEntry(id, p, grams, meal, date, {cooked = false, planned = false} =
   const e = {id: uid(), createdAt: Date.now(), date, name: entryName(p), grams, unit: p.unit || "g", meal, n: scaleNuts(p.per100, raw), productId: id};
   if (cooked) e.cooked = true;
   if (planned) e.planned = true;
+  if (p.est) e.est = true; // comida de fora com valores típicos: fica marcada como estimada (≈)
   return e;
 }
 function thumb(p, fallback = "🍽️"){

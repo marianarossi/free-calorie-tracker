@@ -107,6 +107,7 @@ $("#pcal").onclick = e => {
 };
 
 function renderProgress(){
+  $("#preview").innerHTML = reviewHTML(); bindReview();
   renderCal();
   const t = today(), G = S.goals, g = G.kcal || 2000;
   const byDate = groupByDate(eatenEntries());
@@ -187,7 +188,7 @@ function donut(parts){
 /* Gasto real ≈ média ingerida − tendência do peso × 7700 kcal/kg.
    Fica de fora: as primeiras semanas depois da 1ª pesagem (perde-se muita água e glicogênio, o que faria o gasto
    parecer bem maior) e os dias em que boa parte das calorias foi estimada (≈), que não são confiáveis. */
-const TDEE_SKIP_START = 14, TDEE_EST_MAX = 0.5;
+const TDEE_SKIP_START = 14, TDEE_EST_MAX = 0.5, TDEE_LOW = 0.75;
 function estShare(list){
   const k = totals(list).kcal; if (!(k > 0)) return 0;
   return list.reduce((s, e) => s + (e.est ? num(e.n?.kcal) || 0 : 0), 0) / k;
@@ -199,7 +200,9 @@ function tdeeHTML(byDate){
   const days = []; for (let d = from; d < t; d = addDays(d, 1)) days.push(d); // até ontem
   const withFood = days.filter(d => (byDate.get(d) || []).length);
   const estDays = withFood.filter(d => estShare(byDate.get(d)) >= TDEE_EST_MAX);
-  const logged = withFood.filter(d => !estDays.includes(d));
+  // dia muito abaixo da meta e não marcado como completo: provavelmente faltou registrar (contaria como se tivesse comido só aquilo)
+  const lowDays = withFood.filter(d => !estDays.includes(d) && !S.days?.[d]?.completo && totals(byDate.get(d)).kcal < (S.goals.kcal || 2000) * TDEE_LOW);
+  const logged = withFood.filter(d => !estDays.includes(d) && !lowDays.includes(d));
   const inWin = ws.filter(w => w.date >= from && w.date <= t);
   const span = inWin.length ? daysBetween(inWin[0].date, inWin[inWin.length - 1].date) : 0;
   const formula = formulaTDEE();
@@ -207,6 +210,7 @@ function tdeeHTML(byDate){
   const out = [];
   if (skipping) out.push(`as 2 primeiras semanas (até ${fmtDay(addDays(skipUntil, -1))}), quando a perda é muito de água`);
   if (estDays.length) out.push(`${estDays.length} ${estDays.length === 1 ? "dia" : "dias"} com metade ou mais das calorias estimadas (≈)`);
+  if (lowDays.length) out.push(`${lowDays.length} ${lowDays.length === 1 ? "dia" : "dias"} muito abaixo da meta sem a marca de “dia completo” (${lowDays.map(d => fmtDay(d)).join(", ")})`);
   const outTxt = out.length ? `<div class="note" style="text-align:left;margin:6px 0 0">Ficam de fora da conta: ${out.join(" e ")}.</div>` : "";
   const head = `<div class="ph">${icon("flame")}<div><b>Gasto real estimado</b><span>cruza o que você comeu com a tendência do peso nas últimas 4 semanas</span></div></div>`;
   if (logged.length < 10 || inWin.length < 2 || span < 10){
@@ -219,11 +223,13 @@ function tdeeHTML(byDate){
   const slope = tr ? tr.slope : (inWin[inWin.length - 1].kg - inWin[0].kg) / span;
   const tdee = intake - slope * KCAL_PER_KG;
   if (tdee < 1000 || tdee > 5000) return head + `<div class="warnbox">A conta deu ${fmt(tdee, 0)} kcal/dia, o que não parece real. Provavelmente faltam itens nos dias registrados.</div>` + outTxt + fTxt;
-  const rate = num(S.profile.rateKg) || 0, suggest = Math.round((tdee + rate * KCAL_PER_KG / 7) / 10) * 10;
+  const rate = num(S.profile.rateKg) || 0, raw = Math.round((tdee + rate * KCAL_PER_KG / 7) / 10) * 10, floor = num(S.profile.minKcal) || 0, suggest = Math.max(raw, floor);
   return head + `<div class="tdee"><b>${fmt(tdee, 0)}</b><span>kcal/dia</span></div>
     <div class="sub" style="margin:0">Você comeu em média <b>${fmt(intake, 0)} kcal</b> em ${logged.length} dias e o peso ${Math.abs(slope * 7) < 0.05 ? "ficou estável" : `${slope < 0 ? "caiu" : "subiu"} <b>${fmt(Math.abs(slope * 7), 2)} kg/sem</b>`}.</div>
     ${outTxt}${fTxt}<div class="note" style="text-align:left;margin:6px 0 0">É uma estimativa: só fica boa se você registra tudo que come.</div>
-    ${Math.abs(suggest - (S.goals.kcal || 0)) >= 50 ? `<button class="btn sec full" id="tdeeUse" data-v="${suggest}" style="margin-top:10px">${icon("target")} Ajustar meta pra ${fmt(suggest, 0)} kcal ${rate ? `(${rate > 0 ? "+" : ""}${fmt(rate, 2)} kg/sem)` : "(manter)"}</button>` : ""}`;
+    ${Math.abs(suggest - (S.goals.kcal || 0)) >= 50 ? `<button class="btn sec full" id="tdeeUse" data-v="${suggest}" style="margin-top:10px">${icon("target")} Ajustar meta pra ${fmt(suggest, 0)} kcal ${suggest > raw ? "(seu piso)" : rate ? `(${rate > 0 ? "+" : ""}${fmt(rate, 2)} kg/sem)` : "(manter)"}</button>` : ""}
+    ${suggest > raw ? `<div class="note" style="text-align:left;margin:6px 0 0">Pelo ritmo de ${fmt(rate, 2)} kg/sem daria ${fmt(raw, 0)} kcal, abaixo do seu piso de ${fmt(floor, 0)}. O app não sugere menos que o piso.</div>` : ""}`;
 }
+$("#reportBtn").onclick = () => reportSheet();
 $("#pRange").onclick = e => { const r = e.target.closest("[data-r]"); if (r){ pRange = +r.dataset.r; renderProgress(); } };
 $("#pchart").onclick = e => { const h = e.target.closest("[data-day]"); if (h){ curDate = h.dataset.day; setTab("diary"); } };

@@ -20,9 +20,9 @@ function syncSoon(ms = 1500){ if (!syncReady()) return; clearTimeout(syncTimer);
 function toDoc(s){
   const settings = {...s.settings}; for (const k of LOCAL_ONLY) delete settings[k];
   return {products: s.products, entries: s.entries, weights: s.weights, goals: s.goals, profile: s.profile, water: s.water, train: s.train || {}, periods: s.periods || [], combos: s.combos, settings,
-    workouts: s.workouts || {}, routines: s.routines || {}, exercises: s.exercises || {}};
+    workouts: s.workouts || {}, routines: s.routines || {}, exercises: s.exercises || {}, days: s.days || {}, tips: s.tips || {}};
 }
-const DOC_ORDER = ["goals", "profile", "settings", "water", "train", "periods", "weights", "combos", "products", "routines", "exercises", "workouts", "entries"];
+const DOC_ORDER = ["goals", "profile", "settings", "water", "train", "periods", "weights", "combos", "products", "routines", "exercises", "workouts", "days", "tips", "entries"];
 const HEAD_KEYS = ["app", "version", "updatedAt"];
 /** chaves do arquivo que esta versão do app não conhece (de uma versão mais nova ou da ferramenta): ficam como estão */
 const unknownKeys = doc => Object.fromEntries(Object.entries(doc || {}).filter(([k]) => !DOC_ORDER.includes(k) && !HEAD_KEYS.includes(k)));
@@ -128,6 +128,8 @@ function describeItem(R, k){
   if (list === "workouts") return `Treino ${fmtDay(item.date)}: ${item.name || "musculação"}`;
   if (list === "routines") return `Plano de treino: ${item.name || id}`;
   if (list === "exercises") return `Exercício: ${item.name || id}`;
+  if (list === "days") return `Anotações de ${fmtDay(id)}`;
+  if (list === "tips") return `Dica: ${item.title || item.text.slice(0, 40)}`;
   return `Combo: ${item.name}`;
 }
 function blockedSheet(){
@@ -203,6 +205,11 @@ async function syncRun(manual){
       const arrived = R ? M.entries.filter(e => !known.has(entryKey(e))) : [];
       const changed = applyDoc(mergeDocs(L0, now, M, "local"));
       saveBase(M);
+      // séries que o Claude lançou num treino (ex.: ela manda pelo chat durante o treino)
+      const setsOf = doc => new Set(Object.values(doc?.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done).map(x => w.id + it.ex + setKey(x)))));
+      const knownSets = new Set([...setsOf(L0), ...setsOf(base)]);
+      const newSets = R && base ? Object.values(M.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done && x.by === "claude" && !knownSets.has(w.id + it.ex + setKey(x))).map(() => it.name))) : [];
+      if (newSets.length && !manual) toast(newSets.length === 1 ? `Série de ${newSets[0]} chegou do Claude` : `${newSets.length} séries chegaram do Claude`, tab !== "train" ? {label: "Ver", fn: () => setTab("train")} : null);
       if (arrived.length && base){ // na 1ª sincronização de um aparelho tudo é "novo": não avisa
         for (const e of arrived) freshIds.add(e.id);
         const byClaude = arrived.every(e => e.by === "claude"), n = arrived.length;

@@ -167,6 +167,7 @@ function portionSheet(id, p, opts = {}){
     ${yf ? `<div class="ckrow"><label class="f">Quanto? <small class="muted" id="ckHint"></small></label><div class="seg sm" id="ckSeg"><button data-ck="0">Cru</button><button data-ck="1">Cozido</button></div></div>` : `<label class="f">Quanto?</label>`}
     <div class="grams"><button class="round" id="gMinus" aria-label="Menos">${icon("minus")}</button><input type="number" inputmode="decimal" id="gIn" value="${Math.round(grams0 * 10) / 10}"><span class="u">${esc(unit)}</span><button class="round" id="gPlus" aria-label="Mais">${icon("plus")}</button></div>
     <div class="quick" id="quick">${quick.map(q => `<button data-g="${q.g}">${esc(q.l)}${/\d\s*(g|ml)\b/.test(q.l) ? "" : ` · ${fmt(q.g, 0)} ${esc(unit)}`}</button>`).join("")}</div>
+    ${pots().length && unit === "g" ? `<div class="potrow"><small class="muted">Pesou com o pote?</small><div class="quick sm" id="potPick">${pots().map(t => `<button data-pot="${esc(t.id)}">${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div><small class="muted" id="potHint"></small></div>` : ""}
     ${opts.pick ? "" : `<label class="f">Refeição${date !== today() ? ` · ${esc(dateLabel(date))}` : ""}</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>`}
     <div class="macrosum" id="msum"></div>
@@ -176,8 +177,14 @@ function portionSheet(id, p, opts = {}){
     ${opts.pick ? "" : `<div class="links">${p.recipe ? `<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
       : p.generic ? "" : `<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? `<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
   const rawOf = g => cooked ? g / yf : g;
+  let tare = null; // pote escolhido: o número digitado é com o pote, o que conta é sem
+  const netG = () => Math.max(0, (num($("#gIn").value) || 0) - (tare ? tare.g : 0));
   const upd = () => {
-    const g = num($("#gIn").value) || 0, v = scaleNuts(p.per100, rawOf(g));
+    const g = netG(), v = scaleNuts(p.per100, rawOf(g));
+    if ($("#potPick")){
+      $("#potPick").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.pot === tare?.id));
+      $("#potHint").textContent = tare ? `Digite o peso com o pote: ${fmt(num($("#gIn").value) || 0, 0)} − ${fmt(tare.g, 0)} = ${fmt(g, 0)} g de comida` : "";
+    }
     if (yf){
       $("#ckSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.ck === +cooked));
       $("#ckHint").textContent = cooked ? `≈ ${fmt(rawOf(g), 0)} ${unit} cru (rende ×${fmt(yf, 2)})` : "peso do rótulo";
@@ -190,7 +197,12 @@ function portionSheet(id, p, opts = {}){
   if (yf) $("#ckSeg").onclick = e => { const b = e.target.closest("[data-ck]"); if (b){ cooked = b.dataset.ck === "1"; upd(); } };
   const nudge = d => { const g = num($("#gIn").value) || 0, st = g >= 100 ? 10 : 5; $("#gIn").value = Math.max(0, Math.round((g + d * st) / st) * st); upd(); };
   $("#gMinus").onclick = () => nudge(-1); $("#gPlus").onclick = () => nudge(1);
-  $("#quick").onclick = e => { const g = e.target.closest("[data-g]")?.dataset.g; if (g){ $("#gIn").value = g; upd(); } };
+  $("#quick").onclick = e => { const g = e.target.closest("[data-g]")?.dataset.g; if (g){ tare = null; $("#gIn").value = g; upd(); } };
+  if ($("#potPick")) $("#potPick").onclick = e => { const b = e.target.closest("[data-pot]"); if (!b) return;
+    const t = pots().find(x => x.id === b.dataset.pot), g = num($("#gIn").value) || 0;
+    if (tare?.id === t.id){ $("#gIn").value = Math.round(netG() * 10) / 10; tare = null; } // desmarcar: fica o peso líquido
+    else { if (!tare) $("#gIn").value = Math.round((g + t.g) * 10) / 10; else $("#gIn").value = Math.round((g - tare.g + t.g) * 10) / 10; tare = t; }
+    upd(); };
   if ($("#mealPick")) $("#mealPick").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; meal = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#favP").onclick = () => { const on = toggleFav(id); $("#favP").classList.toggle("on", on); $("#favP").setAttribute("aria-pressed", on); buzz(); toast(on ? "Adicionado aos favoritos" : "Removido dos favoritos"); };
   if ($("#pBack")) $("#pBack").onclick = opts.back;
@@ -198,7 +210,7 @@ function portionSheet(id, p, opts = {}){
   if ($("#editR")) $("#editR").onclick = () => editRecipe(id);
   if ($("#offR")) $("#offR").onclick = () => refreshFromOFF(id);
   const commit = planned => {
-    const g = num($("#gIn").value); if (!g || g <= 0){ $("#gIn").focus(); return; }
+    const g = Math.round(netG() * 10) / 10; if (!g || g <= 0){ $("#gIn").focus(); return; }
     if (opts.pick) return opts.pick(g);
     const cur = getProduct(id) || p; // pode ter virado favorito nesta folha
     S.products[id] = {...cur, lastGrams: g, lastUsed: Date.now(), ...(yf ? {lastCooked: cooked} : {})}; delete S.products[id].id;
@@ -426,30 +438,38 @@ function recipeSheet(){
       const p = getProduct(it.productId);
       return `<div class="ing"><div class="nm"><div>${esc(p?.name || it.name || "Ingrediente removido")}</div><small>${p ? fmt(num(p.per100?.kcal) * it.grams / 100, 0) + " kcal" : "sem dados"}</small></div>
         <input type="number" inputmode="decimal" class="mini" data-ig="${i}" value="${it.grams}"><span class="u">${esc(p?.unit || "g")}</span>
+        <button class="round sm" data-idiv="${i}" aria-label="Usei só uma parte">${icon("calc")}</button>
         <button class="round sm" data-ix="${i}" aria-label="Tirar">${icon("x")}</button></div>`; }).join("")
       : `<div class="empty">Nenhum ingrediente ainda.</div>`}</div>
     <button class="btn sec full" id="rAdd">${icon("plus")} Adicionar ingrediente</button>
     <div class="grid2">
-      <div><label class="f">Peso final pronto (g)</label><input type="number" inputmode="decimal" id="rTotal" value="${d.totalGrams ?? ""}" placeholder="soma"></div>
+      <div><label class="f">Peso final pronto (g)</label><input type="text" inputmode="text" id="rTotal" value="${esc(d.totalExpr ?? d.totalGrams ?? "")}" placeholder="soma"></div>
       <div><label class="f">Rende quantas porções?</label><input type="number" inputmode="numeric" id="rServ" value="${d.servings}" min="1"></div>
     </div>
+    ${pots().length ? `<div class="potrow"><small class="muted">Pesou nos potes? Some os pesos (ex.: 1500+1480) e toque nos potes pra descontar:</small><div class="quick sm" id="rPots">${pots().map(t => `<button data-rpot="${fmt(t.g, 0)}">− ${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div></div>`
+      : `<small class="muted">Dá pra somar: 1500+1480. Cadastre seus potes em Ajustes pra descontar o peso deles.</small>`}
     <div class="okbox" id="rSum"></div>
     <div class="warnbox hidden" id="rWarn">Dê um nome e adicione pelo menos um ingrediente.</div>
     <div class="row"><button class="btn sec" id="rCancel">Cancelar</button><button class="btn" id="rSave">Salvar receita</button></div>
     ${d.id ? `<div class="links"><button class="linkish warn-t" id="rDel">${icon("trash")} Apagar receita</button></div>` : ""}`);
   const sync = () => {
-    d.name = $("#rName").value; d.totalGrams = num($("#rTotal").value); d.servings = num($("#rServ").value) || 1;
+    d.name = $("#rName").value; d.totalExpr = $("#rTotal").value; d.totalGrams = sumExpr(d.totalExpr); d.servings = num($("#rServ").value) || 1;
     $$("[data-ig]").forEach(x => { const g = num(x.value); if (g > 0) d.items[+x.dataset.ig].grams = g; });
     const c = recipeCalc(d);
     $("#rTotal").placeholder = `soma: ${fmt(c.raw, 0)}`;
+    if (/[+\-]/.test(d.totalExpr || "") && d.totalGrams) $("#rTotal").title = `= ${fmt(d.totalGrams, 0)} g`;
     $("#rSum").innerHTML = d.items.length
-      ? `<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b> · P ${fmt(c.sum.prot / c.servings)} · C ${fmt(c.sum.carb / c.servings)} · G ${fmt(c.sum.gord / c.servings)}${c.missing ? `<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
+      ? `<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g${/[+\-]/.test(d.totalExpr || "") && d.totalGrams ? " pronto (somando e tirando os potes)" : ""}<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b> · P ${fmt(c.sum.prot / c.servings)} · C ${fmt(c.sum.carb / c.servings)} · G ${fmt(c.sum.gord / c.servings)}${c.missing ? `<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
       : "Adicione os ingredientes pra ver as calorias por porção.";
     $("#rItems").querySelectorAll(".ing").forEach((row, i) => { const p = getProduct(d.items[i].productId); if (p) row.querySelector("small").textContent = fmt(num(p.per100?.kcal) * d.items[i].grams / 100, 0) + " kcal"; });
   };
   sync();
   $("#sheet").oninput = sync;
-  $("#sheet").onclick = e => { const x = e.target.closest("[data-ix]"); if (x){ sync(); d.items.splice(+x.dataset.ix, 1); recipeSheet(); } };
+  $("#sheet").onclick = e => {
+    const x = e.target.closest("[data-ix]"); if (x){ sync(); d.items.splice(+x.dataset.ix, 1); recipeSheet(); return; }
+    const dv = e.target.closest("[data-idiv]"); if (dv){ sync(); splitSheet(+dv.dataset.idiv); return; }
+    const pt = e.target.closest("[data-rpot]"); if (pt){ const el = $("#rTotal"), v = el.value.trim(); el.value = (v || "0") + "-" + pt.dataset.rpot; sync(); }
+  };
   const pickIng = () => searchSheet({exclude: d.id, back: recipeSheet, onPick: (pid, p) =>
     portionSheet(pid, p, {grams: p.lastGrams ?? 100, back: pickIng, pick: g => { d.items.push({productId: pid, grams: g, name: p.name}); recipeSheet(); }})});
   $("#rAdd").onclick = () => { sync(); pickIng(); };
@@ -471,6 +491,54 @@ function recipeSheet(){
     const after = d.after; draft = null; save(); toast(d.id ? "Receita atualizada" : "Receita criada 🍲");
     if (after) after(); else portionSheet(id, S.products[id]);
   };
+}
+
+/* Soma "1500+1480-320" (peso pronto em vários potes, menos os potes) */
+function sumExpr(v){
+  const t = String(v ?? "").replace(/\s/g, "").replace(/,/g, "."); if (!t) return null;
+  if (!/^[+\-]?\d+(\.\d+)?([+\-]\d+(\.\d+)?)*$/.test(t)) return num(t);
+  const tot = (t.match(/[+\-]?\d+(\.\d+)?/g) || []).reduce((a, x) => a + parseFloat(x), 0);
+  return tot > 0 ? tot : null;
+}
+
+/* Usou só uma parte de algo já pronto (ex.: 300 g de um frango que rendeu 900 g) → peso cru proporcional */
+function splitSheet(i){
+  const d = draft, it = d.items[i], p = getProduct(it.productId);
+  openSheet(`<h2>Usei só uma parte</h2>
+    <div class="sub">Pra quando você preparou ${esc(p?.name || "o ingrediente")} uma vez e dividiu entre receitas: o app calcula quanto cru foi pra esta.</div>
+    <label class="f">Peso cru que foi pra panela (tudo)</label><input type="number" inputmode="decimal" id="spRaw" value="${it.grams}">
+    <div class="grid2">
+      <div><label class="f">Ficou pronto (g, tudo)</label><input type="number" inputmode="decimal" id="spDone" placeholder="ex: 900"></div>
+      <div><label class="f">Usei nesta receita (g)</label><input type="number" inputmode="decimal" id="spUsed" placeholder="ex: 300"></div>
+    </div>
+    <div class="okbox" id="spRes">Preencha os pesos.</div>
+    <div class="row"><button class="btn sec" id="spBack">Voltar</button><button class="btn" id="spOk">Usar este peso</button></div>`);
+  const calc = () => { const raw = num($("#spRaw").value), done = num($("#spDone").value), used = num($("#spUsed").value);
+    return raw > 0 && done > 0 && used > 0 && used <= done ? Math.round(raw * used / done * 10) / 10 : null; };
+  $("#sheet").oninput = () => { const g = calc(); $("#spRes").innerHTML = g ? `Nesta receita: <b>${fmt(g, 0)} g cru</b> (${fmt(num($("#spUsed").value) / num($("#spDone").value) * 100, 0)}% do total)` : "Preencha os pesos (o usado não pode passar do pronto)."; };
+  $("#spBack").onclick = () => recipeSheet();
+  $("#spOk").onclick = () => { const g = calc(); if (!g) return $("#spDone").focus(); it.grams = g; recipeSheet(); toast(`${p?.name || "Ingrediente"}: ${fmt(g, 0)} g cru`); };
+}
+
+/* Potes: peso da vasilha vazia pra descontar (Ajustes → Meus potes) */
+const pots = () => Array.isArray(S.settings.pots) ? S.settings.pots.filter(t => t && t.name && t.g > 0) : [];
+function potsSheet(){
+  const list = pots();
+  openSheet(`<h2>Meus potes</h2>
+    <div class="sub">Pese cada vasilha vazia uma vez. Depois, ao lançar ou ao pesar uma receita pronta, toque no pote e o app desconta o peso dele.</div>
+    <div class="card flat" id="potList">${list.length ? list.map(t => `<div class="ing"><div class="nm"><div>${esc(t.name)}</div></div>
+      <input type="number" inputmode="decimal" class="mini" data-potg="${esc(t.id)}" value="${t.g}"><span class="u">g</span>
+      <button class="round sm" data-potx="${esc(t.id)}" aria-label="Apagar">${icon("x")}</button></div>`).join("") : `<div class="empty">Nenhum pote ainda.</div>`}</div>
+    <div class="grid2"><div><label class="f">Nome</label><input type="text" id="potN" placeholder="ex: Pyrex grande"></div>
+      <div><label class="f">Peso vazio (g)</label><input type="number" inputmode="decimal" id="potG" placeholder="ex: 320"></div></div>
+    <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="potAdd">${icon("plus")} Adicionar pote</button></div>`);
+  const put = arr => { S.settings.pots = arr; save(); };
+  $("#potList").oninput = e => { const id = e.target.dataset.potg; if (!id) return; const g = num(e.target.value); if (g > 0) put(pots().map(t => t.id === id ? {...t, g} : t)); };
+  $("#potList").onclick = e => { const id = e.target.closest("[data-potx]")?.dataset.potx; if (!id) return;
+    const old = pots(); put(old.filter(t => t.id !== id)); potsSheet(); toast("Pote apagado", {label: "Desfazer", fn: () => { put(old); potsSheet(); }}); };
+  $("#potAdd").onclick = () => { const name = $("#potN").value.trim(), g = num($("#potG").value);
+    if (!name) return $("#potN").focus(); if (!(g > 0)) return $("#potG").focus();
+    put([...pots(), {id: "pt-" + uid(), name, g}]); potsSheet(); toast(`${name} · ${fmt(g, 0)} g`); };
 }
 
 /* =========================================================

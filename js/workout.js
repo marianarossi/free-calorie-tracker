@@ -96,12 +96,27 @@ function bestBefore(ex, mode, skipId){
   for (const w of Object.values(S.workouts)) if (w.id !== skipId) for (const it of w.items) if (it.ex === ex && it.mode === mode) for (const s of workSets(it)) b = Math.max(b, metric(it, s));
   return b;
 }
+/** duração do treino: da primeira à última série feita (o treino pode ficar aberto horas no celular), mais o cardio.
+    Começou o treino e a primeira série veio até 30 min depois: conta desde o "Começar" (aquecimento).
+    Uma pausa de mais de 25 min entre séries não conta inteira (vale 4 min): é série anotada depois, não treino. */
+const GAP_MAX = 25 * 6e4, GAP_AS = 4 * 6e4;
 function wMinutes(w){
-  const ats = w.items.flatMap(it => doneSets(it).map(s => s.at || 0)).filter(Boolean);
-  const end = Math.max(w.finishedAt && w.finishedAt - w.createdAt < 4 * 36e5 ? w.finishedAt : 0, ...ats, 0);
-  const m = end ? Math.round((end - w.createdAt) / 6e4) : 0;
-  return m >= 5 && m < 300 ? m : 0;
+  const ats = w.items.flatMap(it => doneSets(it).map(s => +s.at || 0)).filter(Boolean).sort((a, b) => a - b);
+  const cardio = (w.cardio || []).reduce((n, c) => n + (+c.min || 0), 0);
+  let m = 0;
+  if (ats.length > 1 || (ats.length === 1 && w.createdAt && ats[0] - w.createdAt > 0)){
+    const start = w.createdAt && w.createdAt <= ats[0] && ats[0] - w.createdAt < 30 * 6e4 ? w.createdAt : ats[0];
+    let ms = 0, prev = start;
+    for (const a of ats){ const g = a - prev; ms += g > GAP_MAX ? GAP_AS : g; prev = a; }
+    m = Math.round(ms / 6e4);
+    if (m < 5) m = 0;
+  }
+  m += cardio;
+  return m > 0 && m < 300 ? m : 0;
 }
+/** hora da última coisa feita no treino (série marcada ou edição) */
+const wLastAt = w => Math.max(+w.updatedAt || 0, ...w.items.flatMap(it => doneSets(it).map(s => +s.at || 0)));
+const IDLE_CLOSE = 90 * 6e4; // treino aberto sem nada novo por 90 min: fecha sozinho
 
 /* ---------- plano ---------- */
 function activeRoutine(){
@@ -160,9 +175,13 @@ function cleanWorkout(w){
 function finalizeStale(){
   let changed = false;
   for (const w of Object.values(S.workouts)){
-    if (w.done || w.date >= today() || Date.now() - (w.updatedAt || 0) < 3 * 36e5) continue; // treino que passou da meia-noite: espera um pouco
-    if (!wHasData(w)) delete S.workouts[w.id];
-    else { cleanWorkout(w); w.done = true; }
+    if (w.done) continue;
+    const idle = Date.now() - wLastAt(w);
+    // de dias anteriores: espera um pouco (treino que passou da meia-noite); de hoje: 90 min sem nada novo
+    if (w.date < today() ? idle < 3 * 36e5 : idle < IDLE_CLOSE) continue;
+    if (!wHasData(w)){ if (w.date < today() || !w.items.length) { delete S.workouts[w.id]; changed = true; } continue; }
+    const last = Math.max(0, ...w.items.flatMap(it => doneSets(it).map(s => +s.at || 0)));
+    cleanWorkout(w); w.done = true; w.finishedAt = last || w.updatedAt || Date.now();
     changed = true;
   }
   if (changed) save();
@@ -285,56 +304,42 @@ function renderTrain(){
 function renderTrainHome(){
   const r = activeRoutine(), open = openWorkout(), nd = nextDay(r);
   const doneToday = workoutsSorted().filter(w => w.date === today() && w.done && wHasData(w));
-  let h = "";
+  let h = activityHTML(r) + weekStripHTML();
   if (open){
-    const n = wSetCount(open), ex = open.items.filter(it => doneSets(it).length).length;
+    const n = wSetCount(open), ex = open.items.filter(it => doneSets(it).length).length, min = wMinutes(open);
     h += `<div class="hero thero"><small>treino em andamento</small><b>${esc(open.name)}</b>
-      <div class="tprev">${ex} de ${open.items.length} exercícios · ${n} ${n === 1 ? "série" : "séries"}</div>
+      <div class="tprev">${ex} de ${open.items.length} exercícios · ${n} ${n === 1 ? "série" : "séries"}${min ? ` · ${min} min` : ""}</div>
       <button class="btn lime full" data-t="continue">${icon("dumbbell")} Continuar</button></div>`;
   } else if (nd){
-    const i = r.days.indexOf(nd), names = nd.items.map(x => exInfo(x.ex)?.name || x.ex);
-    h += `<div class="hero thero">${doneToday.length ? `<div class="tdone">${icon("check")} Hoje você já fez ${esc(doneToday.map(w => w.name).join(", "))}</div>` : ""}<small>próximo · dia ${i + 1} de ${r.days.length}</small><b>${esc(nd.name)}</b>
-      <div class="tprev">${esc(names.slice(0, 4).join(" · "))}${names.length > 4 ? ` <span>+${names.length - 4}</span>` : ""}</div>
-      <div class="tmeta">${nd.items.length} exercícios · ${daySets(nd)} séries</div>
-      <button class="btn lime full big" data-t="start" data-day="${nd.id}">${icon("dumbbell")} Começar</button>
-      <button class="btn ghostl full" data-t="quick" data-day="${nd.id}">${icon("check")} Já fiz, só marcar como feito</button>
-      <div class="dchips">${r.days.map((d, j) => d === nd ? "" : `<button data-t="start" data-day="${d.id}"><i>${j + 1}</i>${esc(d.name)}</button>`).join("")}</div></div>`;
+    h += suggestHTML(r, suggestToday(r), doneToday);
   } else {
     h += `<div class="hero thero"><small>comece por aqui</small><b>Seu plano de treino</b>
       <div class="tprev">Com o plano no app, registrar é só confirmar as séries: o app já traz o peso e as repetições da última vez.</div>
       <button class="btn lime full" data-t="templates">${icon("layers")} Escolher um plano pronto</button>
       <button class="btn ghostl full" data-t="blank">${icon("plus")} Montar o meu do zero</button></div>`;
   }
-  h += `<div class="row2"><button class="btn sec" data-t="cardio">${icon("run")} Cardio</button><button class="btn sec" data-t="free">${icon("plus")} Treino livre</button></div>`;
-  h += weekHTML(r);
+  h += `<div class="row3"><button class="btn sec" data-t="swim">${icon("swim")} Natação</button><button class="btn sec" data-t="cardio">${icon("run")} Cardio</button><button class="btn sec" data-t="free">${icon("plus")} Livre</button></div>`;
   const hist = workoutsSorted().filter(wHasData).reverse();
   if (hist.length){
-    h += `<div class="sec-title"><span>Últimos treinos</span>${hist.length > 6 ? `<button class="linkish sm" data-t="allhist">ver todos (${hist.length})</button>` : ""}</div>
-      <div class="card hlist">${hist.slice(0, 6).map(histRow).join("")}</div>
-      <button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
+    h += `<div class="sec-title"><span>Treinos</span>${hist.length > 8 ? `<button class="linkish sm" data-t="allhist">ver todos (${hist.length})</button>` : ""}</div>
+      <div class="hcards">${histVisualHTML(hist)}</div>`;
   }
-  h += swimHTML();
+  h += weeksChartHTML();
+  h += weekHTML(r);
+  h += swimVisualHTML();
+  if (hist.length) h += `<button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
   if (r){
     const n = r.days.length, ro = reorderOn && n > 1;
-    h += `<div class="sec-title"><span>${esc(r.name || "Meu plano")}</span><span class="tacts">${n > 1 ? `<button class="linkish sm" data-t="reorder">${ro ? "pronto" : "mudar a ordem"}</button>` : ""}${ro ? "" : `<button class="linkish sm" data-t="templates">trocar</button>`}</span></div>
+    h += `<div class="sec-title"><span>${esc(r.name || "Meu plano")}</span><span class="tacts">${n > 1 ? `<button class="linkish sm" data-t="reorder">${ro ? "pronto" : "setas"}</button>` : ""}${ro ? "" : `<button class="linkish sm" data-t="templates">trocar</button>`}</span></div>
       <div class="card plist${ro ? " ro" : ""}">${r.days.map((d, j) => ro
         ? `<div class="pday"><i>${j + 1}</i><span><b>${esc(d.name)}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span>
             <button class="round sm ghost" data-t="mv" data-dir="-1" data-day="${d.id}" aria-label="Subir ${esc(d.name)}"${j ? "" : " disabled"}>${icon("up")}</button><button class="round sm ghost" data-t="mv" data-dir="1" data-day="${d.id}" aria-label="Descer ${esc(d.name)}"${j < n - 1 ? "" : " disabled"}>${icon("down")}</button></div>`
-        : `<button class="pday" data-t="day" data-day="${d.id}"><i>${j + 1}</i><span><b>${esc(d.name)}${d === nd && !open ? ` <em>próximo</em>` : ""}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span>${icon("right")}</button>`).join("")}
+        : `<div class="pday" data-day="${d.id}"><button class="pdmain" data-t="day" data-day="${d.id}"><i>${j + 1}</i><span><b>${esc(d.name)}${d === nd && !open ? ` <em>próximo</em>` : ""}</b><small>${d.items.length} exercícios · ${daySets(d)} séries</small></span></button>${n > 1 ? `<span class="grip" data-grip="${d.id}" role="button" aria-label="Arrastar ${esc(d.name)}">${icon("grip")}</span>` : ""}</div>`).join("")}
       ${ro ? "" : `<button class="pday add" data-t="addday"><i>${icon("plus")}</i><span><b>Adicionar dia</b></span></button>`}</div>
       <div class="note">${ro ? "Use as setas pra mudar a ordem dos dias. O histórico continua ligado a cada dia."
-        : "O app segue a ordem dos dias. Fez um fora da ordem (ex.: perna no lugar de peito)? O próximo volta pro que ficou pra trás, e a semana se ajeita sozinha. Dá pra escolher outro no cartão lá em cima."}</div>`;
+        : "Segure ⋮⋮ e arraste pra mudar a ordem dos dias. Toque num dia pra editar. Fez um fora da ordem? O próximo volta pro que ficou pra trás sozinho."}</div>`;
   }
   $("#trainBody").innerHTML = h;
-}
-/** natação: as últimas idas, com distância, ritmo por 100 m e FC, pra ver a evolução */
-function swimHTML(){
-  const sw = workoutsSorted().flatMap(w => (w.cardio || []).filter(c => c.type === "natacao").map(c => ({w, c}))).reverse();
-  if (!sw.length) return "";
-  const r30 = sw.filter(x => x.w.date >= addDays(today(), -29) && +x.c.dist > 0), m30 = r30.reduce((n, x) => n + +x.c.dist, 0);
-  return `<div class="sec-title"><span>Natação</span><span>${sw.length} ${sw.length === 1 ? "vez" : "vezes"}${m30 ? ` · ${r30.some(x => x.c.distEst) ? "~" : ""}${fmt(m30, 0)} m em 30 dias` : ""}</span></div>
-    <div class="card hlist">${sw.slice(0, 5).map(({w, c}) => `<button class="hrw" data-t="open" data-w="${w.id}">${icon("swim")}<span><b>${esc(cardioDist(c) || "distância não anotada")}${swimPace(c) ? ` · ${esc(swimPace(c))}` : ""}</b><small>${esc([relDay(w.date), `${c.min} min`, c.hr ? `FC ${c.hr}` : "", c.kcal ? `${c.kcal} kcal no relógio` : ""].filter(Boolean).join(" · "))}</small></span>${icon("right")}</button>`).join("")}</div>
-    <div class="note">~ = distância estimada. Anote as piscinas que fez e o tamanho da piscina pra ver o ritmo por 100 m melhorar.</div>`;
 }
 function histRow(w){
   const n = wSetCount(w), c = cycleInfo(w.date), min = wMinutes(w);
@@ -367,6 +372,7 @@ $("#trainBody").addEventListener("click", e => {
   else if (t === "continue"){ viewId = openWorkout()?.id || null; trainHome = false; renderTrain(); window.scrollTo(0, 0); }
   else if (t === "free") startWorkout(null);
   else if (t === "cardio") cardioSheet(null);
+  else if (t === "swim") cardioSheet(null, -1, today(), "natacao");
   else if (t === "templates") templatesSheet();
   else if (t === "blank") blankPlan();
   else if (t === "open"){ viewId = b.dataset.w; renderTrain(); window.scrollTo(0, 0); }
@@ -392,7 +398,7 @@ function renderLogger(w){
   for (const it of w.items) if (!MODES[it.mode]) it.mode = "total"; // veio de fora (ferramenta) com um modo que não existe
   const live = !w.done, n = wSetCount(w), exDone = w.items.filter(it => doneSets(it).length).length, min = wMinutes(w);
   const cardioOnly = !w.items.length && (w.cardio || []).length;
-  let h = cardioOnly ? "" : `<div class="wstat"><span><b>${exDone}</b>/${w.items.length} exercícios</span><span><b>${n}</b> ${n === 1 ? "série" : "séries"}</span>${min ? `<span><b>${min}</b> min</span>` : ""}</div>`;
+  let h = !live && wHasData(w) ? workoutSummaryHTML(w) : cardioOnly ? "" : `<div class="wstat"><span><b>${exDone}</b>/${w.items.length} exercícios</span><span><b>${n}</b> ${n === 1 ? "série" : "séries"}</span>${min ? `<span><b>${min}</b> min</span>` : ""}</div>`;
   h += w.items.map(it => itemHTML(w, it)).join("");
   if (!w.items.length && !cardioOnly) h += w.quick && planDay(w) ? `<div class="card empty">Marcado como feito, sem séries.<br><button class="btn sm" data-a="fill" style="margin-top:10px">${icon("dumbbell")} Preencher as séries do ${esc(planDay(w).name)}</button></div>`
     : `<div class="card empty">Nenhum exercício ainda. Adicione abaixo.</div>`;
@@ -541,6 +547,36 @@ $("#trainBody").addEventListener("keydown", e => {
 });
 $("#trainBody").addEventListener("focusin", e => { const i = e.target.closest("[data-f]"); if (i) setTimeout(() => i.select?.(), 0); });
 
+/* arrastar uma série pra esquerda apaga (com desfazer). Tocar no número da série também abre "Apagar série". */
+(() => {
+  let sw = null;
+  const body = $("#trainBody");
+  body.addEventListener("touchstart", e => {
+    const row = e.target.closest(".srow"); if (!row || e.target.closest("input")) return;
+    sw = {row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, lock: null};
+  }, {passive: true});
+  body.addEventListener("touchmove", e => {
+    if (!sw) return;
+    const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (sw.lock == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
+    if (sw.lock !== "x") return;
+    sw.dx = Math.min(0, dx);
+    sw.row.style.transition = "none"; sw.row.style.transform = `translateX(${sw.dx}px)`;
+    sw.row.classList.toggle("swipe-del", sw.dx < -90);
+  }, {passive: true});
+  body.addEventListener("touchend", () => {
+    if (!sw) return;
+    const {row, dx} = sw; sw = null;
+    row.style.transition = ""; row.style.transform = ""; row.classList.remove("swipe-del");
+    if (dx > -90) return;
+    const w = shownWorkout(), it = findItem2(w, row.closest("[data-it]")?.dataset.it), i = +row.dataset.s;
+    if (!it || !it.sets[i]) return;
+    flushInput();
+    const [old] = it.sets.splice(i, 1), wid = w.id, itId = it.id;
+    saveW(w); buzz(10); renderLogger(w);
+    toast("Série apagada", {label: "Desfazer", fn: () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return; I.sets.splice(Math.min(i, I.sets.length), 0, old); saveW(W); renderTrain(); }});
+  });
+})();
 function setMenu(wid, itId, i){
   const w = S.workouts[wid], it = findItem2(w, itId), s = it?.sets[i]; if (!s) return;
   const go = fn => () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet(); fn(W, I); saveW(W); closeSheet(); renderTrain(); };
@@ -720,9 +756,9 @@ function newExerciseSheet(name, muscle, onPick){
 /* ----- cardio ----- */
 /** lista de números ("4 → 3,5 → 3", "4; 3,5; 3", "4 3,5 3") */
 const numList = (v, lo, hi) => String(v || "").trim().split(/\s*(?:;|\/|→|->|>|,\s+|\s+)\s*/).map(num).filter(x => x != null && x >= lo && x <= hi);
-function cardioSheet(wid, ci = -1, date = today()){
+function cardioSheet(wid, ci = -1, date = today(), preset = null){
   const w = wid ? S.workouts[wid] : null, cur = w && ci >= 0 ? w.cardio[ci] : null;
-  let type = cur?.type || "caminhada", open = !!cur?.openWater;
+  let type = cur?.type || preset || "caminhada", open = !!cur?.openWater;
   const iv = k => inVal(cur?.[k]), lv = k => cur?.[k]?.length ? cur[k].map(inVal).join(" → ") : "";
   const distIn = () => cur?.dist ? inVal(type === "natacao" ? cur.dist : Math.round(cur.dist) / 1000) : "";
   const lapsIn = cur?.type === "natacao" && +cur.pool > 0 && +cur.dist > 0 ? inVal(Math.round(cur.dist / cur.pool * 10) / 10) : "";
@@ -890,7 +926,7 @@ function dayEditor(rid, draft, isNew){
 /* ----- histórico e progresso ----- */
 function allHistSheet(){
   const hist = workoutsSorted().filter(wHasData).reverse();
-  openSheet(`<h2>Todos os treinos</h2><div class="sub">${hist.length} treinos registrados</div><div class="hlist">${hist.map(histRow).join("")}</div>
+  openSheet(`<h2>Todos os treinos</h2><div class="sub">${hist.length} treinos registrados</div><div class="hcards">${histVisualHTML(hist, 9999)}</div>
     <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
   $("#sheet").onclick = e => { const b = e.target.closest("[data-w]"); if (b){ viewId = b.dataset.w; closeSheet(); setTab("train"); renderTrain(); window.scrollTo(0, 0); } };
 }
