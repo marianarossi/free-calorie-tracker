@@ -102,8 +102,8 @@ window.EXERCISES = [
   ["panturrilha-em-pe",        "Panturrilha em pé na máquina",             "panturrilha", "panturrilha", "total", {}],
 ];
 
-// Tipos de cardio (registra minutos e, se quiser, as kcal do relógio: não entram nas calorias do dia)
-window.CARDIO_TYPES = [["caminhada", "Caminhada inclinada"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
+// Tipos de cardio (minutos e, se quiser, distância, velocidade, inclinação, kcal e FC do relógio: as kcal não entram nas calorias do dia)
+window.CARDIO_TYPES = [["caminhada", "Caminhada inclinada"], ["natacao", "Natação"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
 
 // Planos prontos pra começar (depois cada pessoa edita o seu).
 // Cada exercício: [id, séries, reps mín, reps máx]

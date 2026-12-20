@@ -697,6 +697,9 @@ h1.h1sm{font-size:26px;line-height:1.08;overflow-wrap:anywhere}
 .hrw .upk{color:var(--accent);font-weight:700}
 .cardio-list{padding:4px 14px}
 .cardio-list .hrw>.ic:first-child{color:var(--accent)}
+.hrw.wrap small{white-space:normal;line-height:1.35}
+.hrw small.cnote{font-style:italic;margin-top:2px}
+label.f.sm{font-size:12px;margin-top:6px}
 .plist{padding:4px 14px}
 .pday i{width:30px;height:30px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font:700 14px var(--display);font-style:normal;flex:none}
 .pday i .ic{width:16px;height:16px}

@@ -6,7 +6,10 @@
      S.workouts  {id: {id, date, createdAt, updatedAt, name, routineId?, dayId?, done?, finishedAt?,
                        items: [{id, ex, name, muscle, mode, uni?, t?, target?: {sets, reps}, from?,
                                 sets: [{kg, reps, done?, warmup?, at?}]}],
-                       cardio: [{id, type, min, kcal?}]}}
+                       cardio: [{id, type, min, kcal?, kcalTotal?, kcalEst?, hr?, effort?, dist?, distEst?, pool?, openWater?, speed?, incline?, note?}]}}
+                 cardio: kcal = ativas do relógio, kcalTotal = totais do relógio, kcalEst = estimada sem relógio (Claude);
+                 hr = FC média; effort = esforço 1–10 do relógio; dist em metros (distEst = chute); natação: pool (m) e openWater;
+                 speed = velocidades em km/h na ordem, incline = inclinações em %, ambos listas. Nada disso entra nas calorias.
                  séries com done = feitas; as outras são o que o app sugeriu e ainda não foi feito
      S.exercises {id: {name, muscle, mode, uni?, t?}} exercícios próprios ("my-…");
                  pros da biblioteca, só {note} (ex.: "banco na posição 4")
@@ -16,6 +19,35 @@ const EX_LIB = (window.EXERCISES || []).map(([id, name, muscle, fam, mode, o = {
   ({id, name, muscle, fam: fam.split("|"), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || ""}));
 const EX_BY_ID = Object.fromEntries(EX_LIB.map(x => [x.id, x]));
 const CARDIO = window.CARDIO_TYPES || [["outro", "Cardio"]];
+const cardioName = c => CARDIO.find(t => t[0] === c.type)?.[1] || "Cardio";
+const cardioIcon = c => c.type === "natacao" ? "swim" : "run";
+const SPEED_T = ["caminhada", "corrida", "bike"], INCL_T = ["caminhada", "corrida"];
+const listTxt = a => (Array.isArray(a) ? a : a != null ? [a] : []).map(v => fmt(+v, 1)).join(" → ");
+function cardioDist(c){
+  const m = +c.dist; if (!(m > 0)) return "";
+  return (c.distEst ? "~" : "") + (c.type === "natacao" || m < 1000 ? `${fmt(m, 0)} m` : `${fmt(m / 1000, 2)} km`);
+}
+/** ritmo da natação: tempo por 100 m */
+function swimPace(c){
+  if (c.type !== "natacao" || !(+c.dist > 0) || !(+c.min > 0)) return "";
+  const t = Math.round(c.min * 60 / c.dist * 100);
+  return `${c.distEst ? "~" : ""}${Math.floor(t / 60)}'${pad(t % 60)}" /100 m`;
+}
+/** curto, pras listas: "Natação 56 min, ~350 m" */
+const cardioShort = c => `${cardioName(c)} ${c.min} min${cardioDist(c) ? ", " + cardioDist(c) : ""}`;
+/** os detalhes que foram anotados (menos o nome) */
+function cardioBits(c){
+  const laps = c.type === "natacao" && +c.pool > 0 && +c.dist > 0 && !c.openWater ? Math.round(c.dist / c.pool * 10) / 10 : 0;
+  return [`${c.min} min`,
+    cardioDist(c) + (laps ? ` (${fmt(laps, 1)} × ${c.pool} m)` : ""),
+    c.type === "natacao" && c.openWater ? "águas abertas" : "",
+    swimPace(c),
+    c.speed?.length ? `${listTxt(c.speed)} km/h` : "",
+    c.incline?.length ? `inclinação ${listTxt(c.incline)}%` : "",
+    c.kcal ? `${c.kcal} kcal no relógio${c.kcalTotal ? ` (${c.kcalTotal} totais)` : ""}` : c.kcalTotal ? `${c.kcalTotal} kcal totais no relógio` : "",
+    c.kcalEst ? `≈ ${c.kcalEst} kcal estimadas` : "",
+    c.hr ? `FC ${c.hr}` : "", c.effort ? `esforço ${c.effort}/10` : ""].filter(Boolean);
+}
 /** músculos do treino: os mesmos do hábito do Diário (menos "corpo todo") */
 const WMUSCLES = MUSCLES.filter(m => m[0] !== "corpo");
 const muscleLabel = k => WMUSCLES.find(m => m[0] === k)?.[1] || "Outro";
@@ -198,7 +230,7 @@ function trainDaySheet(date){
   const ws = workoutsSorted().filter(w => w.date === date && wHasData(w)), cur = S.train[date];
   const sug = ws.length ? null : nextDay(r, date === today() ? null : date);
   const label = date === today() ? "hoje" : relDay(date);
-  const wRow = w => { const n = wSetCount(w), c = (w.cardio || []).map(x => `${CARDIO.find(t => t[0] === x.type)?.[1] || "cardio"} ${x.min} min`).join(", ");
+  const wRow = w => { const n = wSetCount(w), c = (w.cardio || []).map(cardioShort).join(", ");
     return `<div class="tdrow">${icon("check")}<span><b>${esc(w.name)}</b><small>${esc([n ? `${n} séries` : w.quick ? "sem séries registradas" : "", c].filter(Boolean).join(" · "))}</small></span>
       <button class="btn sm sec" data-w="${w.id}">${n || !w.quick ? "Abrir" : "Registrar séries"}</button></div>`; };
   const others = r.days.filter(d => d !== sug && !ws.some(w => w.dayId === d.id));
@@ -281,6 +313,7 @@ function renderTrainHome(){
       <div class="card hlist">${hist.slice(0, 6).map(histRow).join("")}</div>
       <button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
   }
+  h += swimHTML();
   if (r){
     const n = r.days.length, ro = reorderOn && n > 1;
     h += `<div class="sec-title"><span>${esc(r.name || "Meu plano")}</span><span class="tacts">${n > 1 ? `<button class="linkish sm" data-t="reorder">${ro ? "pronto" : "mudar a ordem"}</button>` : ""}${ro ? "" : `<button class="linkish sm" data-t="templates">trocar</button>`}</span></div>
@@ -294,9 +327,18 @@ function renderTrainHome(){
   }
   $("#trainBody").innerHTML = h;
 }
+/** natação: as últimas idas, com distância, ritmo por 100 m e FC, pra ver a evolução */
+function swimHTML(){
+  const sw = workoutsSorted().flatMap(w => (w.cardio || []).filter(c => c.type === "natacao").map(c => ({w, c}))).reverse();
+  if (!sw.length) return "";
+  const r30 = sw.filter(x => x.w.date >= addDays(today(), -29) && +x.c.dist > 0), m30 = r30.reduce((n, x) => n + +x.c.dist, 0);
+  return `<div class="sec-title"><span>Natação</span><span>${sw.length} ${sw.length === 1 ? "vez" : "vezes"}${m30 ? ` · ${r30.some(x => x.c.distEst) ? "~" : ""}${fmt(m30, 0)} m em 30 dias` : ""}</span></div>
+    <div class="card hlist">${sw.slice(0, 5).map(({w, c}) => `<button class="hrw" data-t="open" data-w="${w.id}">${icon("swim")}<span><b>${esc(cardioDist(c) || "distância não anotada")}${swimPace(c) ? ` · ${esc(swimPace(c))}` : ""}</b><small>${esc([relDay(w.date), `${c.min} min`, c.hr ? `FC ${c.hr}` : "", c.kcal ? `${c.kcal} kcal no relógio` : ""].filter(Boolean).join(" · "))}</small></span>${icon("right")}</button>`).join("")}</div>
+    <div class="note">~ = distância estimada. Anote as piscinas que fez e o tamanho da piscina pra ver o ritmo por 100 m melhorar.</div>`;
+}
 function histRow(w){
   const n = wSetCount(w), c = cycleInfo(w.date), min = wMinutes(w);
-  const cardio = (w.cardio || []).map(x => `${CARDIO.find(t => t[0] === x.type)?.[1] || "cardio"} ${x.min} min`).join(", ");
+  const cardio = (w.cardio || []).map(cardioShort).join(", ");
   const bits = [n ? `${n} ${n === 1 ? "série" : "séries"}` : w.quick ? "feito, sem séries" : "", cardio, min ? `${min} min` : "", c && c.day <= 60 ? `dia ${c.day} do ciclo` : ""].filter(Boolean);
   return `<button class="hrw" data-t="open" data-w="${w.id}"><span><b>${esc(w.name)}</b><small>${esc(relDay(w.date))} · ${esc(bits.join(" · "))}</small></span>${icon("right")}</button>`;
 }
@@ -309,8 +351,9 @@ function weekHTML(r){
   const rows = WMUSCLES.filter(([k]) => cnt[k]), missing = WMUSCLES.filter(([k]) => !cnt[k] && planned.has(k)).map(m => m[1].toLowerCase());
   const total = Object.values(cnt).reduce((a, b) => a + b, 0);
   const cardioMin = ws.reduce((n, w) => n + (w.cardio || []).reduce((m, c) => m + (+c.min || 0), 0), 0);
+  const swimM = ws.reduce((n, w) => n + (w.cardio || []).reduce((m, c) => m + (c.type === "natacao" && +c.dist > 0 ? +c.dist : 0), 0), 0);
   if (!ws.length) return "";
-  return `<div class="sec-title"><span>Esta semana</span><span>${ws.length} ${ws.length === 1 ? "treino" : "treinos"} · ${total} séries${cardioMin ? ` · ${cardioMin} min cardio` : ""}</span></div>
+  return `<div class="sec-title"><span>Esta semana</span><span>${ws.length} ${ws.length === 1 ? "treino" : "treinos"} · ${total} séries${cardioMin ? ` · ${cardioMin} min cardio` : ""}${swimM ? ` · ${fmt(swimM, 0)} m nadados` : ""}</span></div>
     <div class="card vol">${rows.map(([k, l]) => { const v = cnt[k] || 0;
       return `<div class="vr${v >= 10 ? " ok" : ""}"><span>${l}</span><div class="vt"><i class="zone"></i><i class="vf" style="width:${Math.min(100, v / 20 * 100)}%"></i></div><b>${v}</b></div>`; }).join("")}
     ${missing.length ? `<div class="vmiss">Ainda não nesta semana: ${esc(missing.join(", "))}</div>` : ""}
@@ -348,12 +391,13 @@ function leaveWorkout(){
 function renderLogger(w){
   for (const it of w.items) if (!MODES[it.mode]) it.mode = "total"; // veio de fora (ferramenta) com um modo que não existe
   const live = !w.done, n = wSetCount(w), exDone = w.items.filter(it => doneSets(it).length).length, min = wMinutes(w);
-  let h = `<div class="wstat"><span><b>${exDone}</b>/${w.items.length} exercícios</span><span><b>${n}</b> ${n === 1 ? "série" : "séries"}</span>${min ? `<span><b>${min}</b> min</span>` : ""}</div>`;
+  const cardioOnly = !w.items.length && (w.cardio || []).length;
+  let h = cardioOnly ? "" : `<div class="wstat"><span><b>${exDone}</b>/${w.items.length} exercícios</span><span><b>${n}</b> ${n === 1 ? "série" : "séries"}</span>${min ? `<span><b>${min}</b> min</span>` : ""}</div>`;
   h += w.items.map(it => itemHTML(w, it)).join("");
-  if (!w.items.length) h += w.quick && planDay(w) ? `<div class="card empty">Marcado como feito, sem séries.<br><button class="btn sm" data-a="fill" style="margin-top:10px">${icon("dumbbell")} Preencher as séries do ${esc(planDay(w).name)}</button></div>`
+  if (!w.items.length && !cardioOnly) h += w.quick && planDay(w) ? `<div class="card empty">Marcado como feito, sem séries.<br><button class="btn sm" data-a="fill" style="margin-top:10px">${icon("dumbbell")} Preencher as séries do ${esc(planDay(w).name)}</button></div>`
     : `<div class="card empty">Nenhum exercício ainda. Adicione abaixo.</div>`;
   const cardio = w.cardio || [];
-  if (cardio.length) h += `<div class="card cardio-list">${cardio.map((c, i) => `<button class="hrw" data-a="cardio" data-ci="${i}">${icon("run")}<span><b>${esc(CARDIO.find(t => t[0] === c.type)?.[1] || "Cardio")}</b><small>${c.min} min${c.kcal ? ` · ${c.kcal} kcal no relógio` : ""}</small></span>${icon("edit")}</button>`).join("")}</div>`;
+  if (cardio.length) h += `<div class="card cardio-list">${cardio.map((c, i) => `<button class="hrw wrap" data-a="cardio" data-ci="${i}">${icon(cardioIcon(c))}<span><b>${esc(cardioName(c))}</b><small>${esc(cardioBits(c).join(" · "))}</small>${c.note ? `<small class="cnote">${esc(c.note)}</small>` : ""}</span>${icon("edit")}</button>`).join("")}</div>`;
   h += `<div class="row2"><button class="btn sec" data-a="addex">${icon("plus")} Exercício</button><button class="btn sec" data-a="addcardio">${icon("run")} Cardio</button></div>`;
   h += live ? `<button class="btn full big finish" data-a="finish">${icon("check")} Terminar treino</button>`
     : `<button class="btn full sec" data-a="back">${icon("left")} Voltar</button>`;
@@ -674,27 +718,65 @@ function newExerciseSheet(name, muscle, onPick){
 }
 
 /* ----- cardio ----- */
+/** lista de números ("4 → 3,5 → 3", "4; 3,5; 3", "4 3,5 3") */
+const numList = (v, lo, hi) => String(v || "").trim().split(/\s*(?:;|\/|→|->|>|,\s+|\s+)\s*/).map(num).filter(x => x != null && x >= lo && x <= hi);
 function cardioSheet(wid, ci = -1, date = today()){
   const w = wid ? S.workouts[wid] : null, cur = w && ci >= 0 ? w.cardio[ci] : null;
-  let type = cur?.type || "caminhada";
+  let type = cur?.type || "caminhada", open = !!cur?.openWater;
+  const iv = k => inVal(cur?.[k]), lv = k => cur?.[k]?.length ? cur[k].map(inVal).join(" → ") : "";
+  const distIn = () => cur?.dist ? inVal(type === "natacao" ? cur.dist : Math.round(cur.dist) / 1000) : "";
+  const lapsIn = cur?.type === "natacao" && +cur.pool > 0 && +cur.dist > 0 ? inVal(Math.round(cur.dist / cur.pool * 10) / 10) : "";
+  const nIn = (id, ph, val, dec) => `<input type="text" inputmode="${dec ? "decimal" : "numeric"}" autocomplete="off" id="${id}" value="${val}" placeholder="${ph}">`;
   openSheet(`<h2>${cur ? "Editar cardio" : "Cardio"}</h2><div class="sub">Fica no treino e marca o hábito. As kcal do relógio são só informação: não entram nas calorias do dia.</div>
     <div class="quick" id="cType">${CARDIO.map(([k, l]) => `<button data-c="${k}" class="${k === type ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div class="grid2"><div><label class="f">Minutos</label><input type="number" inputmode="numeric" id="cMin" value="${cur?.min ?? ""}" placeholder="25"></div>
-    <div><label class="f">kcal do relógio (opcional)</label><input type="number" inputmode="numeric" id="cKcal" value="${cur?.kcal ?? ""}" placeholder="—"></div></div>
-    <div class="quick" id="cQuick">${[15, 20, 25, 30, 45].map(m => `<button data-m="${m}">${m} min</button>`).join("")}</div>
+    <div class="grid2"><div><label class="f">Minutos</label>${nIn("cMin", "25", iv("min"))}</div>
+    <div><label class="f" id="cDistL">Distância</label>${nIn("cDist", "—", distIn(), true)}</div></div>
+    <div class="quick" id="cQuick">${[15, 20, 25, 30, 45, 60].map(m => `<button data-m="${m}">${m} min</button>`).join("")}</div>
+    <div id="cSwim"><div class="quick" id="cWhere"><button data-o="0" class="${open ? "" : "on"}">Piscina</button><button data-o="1" class="${open ? "on" : ""}">Águas abertas</button></div>
+      <div class="grid2" id="cPoolRow"><div><label class="f">Piscina (m)</label>${nIn("cPool", "25", inVal(cur?.pool ?? 25))}</div>
+      <div><label class="f">Piscinas que fez</label>${nIn("cLaps", "—", lapsIn, true)}</div></div></div>
+    <div class="grid2" id="cWalk"><div id="cSpeedW"><label class="f">Velocidade (km/h)</label><input type="text" inputmode="decimal" autocomplete="off" id="cSpeed" value="${lv("speed")}" placeholder="4 → 3,5 → 3"></div>
+      <div id="cInclW"><label class="f">Inclinação (%)</label><input type="text" inputmode="decimal" autocomplete="off" id="cIncl" value="${lv("incline")}" placeholder="12"></div></div>
+    <label class="ing chk"><input type="checkbox" id="cDistEst"${cur?.distEst ? " checked" : ""}><span>A distância é um chute (estimada)</span></label>
+    <label class="f">Do relógio (opcional)</label>
+    <div class="grid3"><div><label class="f sm">kcal ativas</label>${nIn("cKcal", "—", iv("kcal"))}</div><div><label class="f sm">kcal totais</label>${nIn("cKcalT", "—", iv("kcalTotal"))}</div><div><label class="f sm">FC média</label>${nIn("cHr", "bpm", iv("hr"))}</div></div>
+    <div class="grid2"><div><label class="f sm">Esforço (1 a 10)</label>${nIn("cEff", "—", iv("effort"))}</div><div><label class="f sm">kcal estimadas, sem relógio</label>${nIn("cKcalE", "—", iv("kcalEst"))}</div></div>
+    <label class="f">Nota</label><input type="text" id="cNote" autocomplete="off" maxlength="200" value="${esc(cur?.note || "")}" placeholder="ex.: relógio no modo errado">
     <div class="row">${cur ? `<button class="btn sec warn-t" id="cDel">${icon("trash")} Apagar</button>` : `<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="cSave">Salvar</button></div>`);
-  $("#cType").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; type = b.dataset.c; $("#cType").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  const show = () => {
+    const sw = type === "natacao";
+    $("#cSwim").classList.toggle("hidden", !sw); $("#cPoolRow").classList.toggle("hidden", !sw || open);
+    $("#cWalk").classList.toggle("hidden", !SPEED_T.includes(type)); $("#cInclW").classList.toggle("hidden", !INCL_T.includes(type));
+    $("#cDistL").textContent = sw ? "Distância (m)" : "Distância (km)";
+    $("#cDist").placeholder = sw ? "350" : "—";
+  };
+  show();
+  $("#cType").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; type = b.dataset.c; $("#cType").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); show(); };
+  $("#cWhere").onclick = e => { const b = e.target.closest("[data-o]"); if (!b) return; open = b.dataset.o === "1"; $("#cWhere").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); show(); };
   $("#cQuick").onclick = e => { const b = e.target.closest("[data-m]"); if (b) $("#cMin").value = b.dataset.m; };
+  // piscinas × tamanho = distância (e o contrário)
+  const fromLaps = () => { const l = num($("#cLaps").value), p = num($("#cPool").value); if (l > 0 && p > 0) $("#cDist").value = inVal(Math.round(l * p)); };
+  $("#cLaps").oninput = fromLaps; $("#cPool").oninput = fromLaps;
+  $("#cDist").oninput = () => { if (type !== "natacao") return; const d = num($("#cDist").value), p = num($("#cPool").value); $("#cLaps").value = d > 0 && p > 0 ? inVal(Math.round(d / p * 10) / 10) : ""; };
   $("#cSave").onclick = () => {
-    const min = Math.round(num($("#cMin").value) || 0), kcal = Math.round(num($("#cKcal").value) || 0);
-    if (!(min > 0 && min < 600)){ $("#cMin").focus(); return; }
-    const c = {id: cur?.id || uid(), type, min}; if (kcal > 0) c.kcal = kcal;
+    const min = Math.round(num($("#cMin").value) || 0);
+    if (!(min > 0 && min < 600)){ $("#cMin").focus(); toast("Faltam os minutos"); return; }
+    const int = (id, lo, hi) => { const v = Math.round(num($(id).value) || 0); return v >= lo && v <= hi ? v : null; };
+    const sw = type === "natacao", dv = num($("#cDist").value), dist = dv > 0 ? Math.round(sw ? dv : dv * 1000) : null;
+    // guarda o que já existia (campos que esta versão não conhece continuam lá)
+    const c = {...(cur || {}), id: cur?.id || uid(), type, min};
+    const opt = {kcal: int("#cKcal", 1, 5000), kcalTotal: int("#cKcalT", 1, 6000), kcalEst: int("#cKcalE", 1, 5000), hr: int("#cHr", 40, 230), effort: int("#cEff", 1, 10),
+      dist: dist > 0 && dist < 200000 ? dist : null, distEst: dist > 0 && $("#cDistEst").checked ? true : null,
+      pool: sw && !open ? int("#cPool", 5, 100) : null, openWater: sw && open ? true : null,
+      speed: SPEED_T.includes(type) ? numList($("#cSpeed").value, 0.5, 40) : null, incline: INCL_T.includes(type) ? numList($("#cIncl").value, 0, 40) : null,
+      note: $("#cNote").value.trim().slice(0, 200) || null};
+    for (const [k, v] of Object.entries(opt)) if (v == null || (Array.isArray(v) && !v.length)) delete c[k]; else c[k] = v;
     let W = wid ? S.workouts[wid] : null;
-    if (!W){ W = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: "Cardio", items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
+    if (!W){ W = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: sw ? "Natação" : "Cardio", items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
     W.cardio = W.cardio || [];
     if (cur) W.cardio[ci] = c; else W.cardio.push(c);
     markHabit(W); saveW(W); syncSoon(1500); closeSheet(); renderAll(); buzz();
-    toast(`${CARDIO.find(t => t[0] === type)?.[1]} · ${min} min ✓`);
+    toast(`${cardioShort(c)} ✓`);
   };
   if (cur) $("#cDel").onclick = () => {
     const W = S.workouts[wid]; W.cardio.splice(ci, 1);

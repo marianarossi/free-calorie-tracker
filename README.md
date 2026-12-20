@@ -22,7 +22,8 @@ App web (PWA) pra registrar o que você come e o seu peso, feito pra produtos ve
 - **Registrar rápido**: ✓ em cada série, ou **Igual à última** pra marcar o exercício inteiro; ajuste reps com − e +, e o peso que você digitar vale pras séries seguintes
 - **Trocar exercício** pelas alternativas que trabalham o mesmo músculo (só hoje ou "usar sempre" no plano), ou criar o seu
 - Peso anotado como você fala: **por lado**, **por halter**, **total**, **placa/nível** ou **peso do corpo** (o app não soma nem converte); séries de **aquecimento**, exercícios unilaterais, nota fixa por exercício ("banco na posição 4")
-- **Dica de progressão** (bateu o topo da faixa em todas as séries? sobe a carga), **recordes** 🏆, **descanso automático** (2–3 min compostos, 1–1,5 min isolados), **cardio** em minutos (as kcal do relógio não entram nas calorias)
+- **Dica de progressão** (bateu o topo da faixa em todas as séries? sobe a carga), **recordes** 🏆, **descanso automático** (2–3 min compostos, 1–1,5 min isolados), **cardio** com minutos, distância, velocidades e inclinação (esteira), kcal e FC média do relógio ou kcal estimadas sem relógio (nada disso entra nas calorias)
+- **Natação**: distância (ou piscinas × tamanho da piscina), piscina ou águas abertas, distância estimada quando o relógio falhou, ritmo por 100 m e as últimas idas na aba Treino
 - **Progresso**: séries por músculo na semana (alvo 10–20), histórico de treinos com o dia do ciclo e gráfico de força (1RM estimado) por exercício. O treino marca o hábito do dia sozinho
 
 **Acompanhar**
