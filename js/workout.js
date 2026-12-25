@@ -111,6 +111,7 @@ function wMinutes(w){
     m = Math.round(ms / 6e4);
     if (m < 5) m = 0;
   }
+  if (!m && w.watch) m = +w.watch.min || 0; // sem hora das séries: vale o tempo do relógio
   m += cardio;
   return m > 0 && m < 300 ? m : 0;
 }
@@ -186,6 +187,24 @@ function finalizeStale(){
   }
   if (changed) save();
 }
+/** cada cardio é um treino só dele: tira os que ficaram dentro da musculação (registros antigos, outro aparelho com a versão
+    velha) e separa os que estão juntos. O id sai do id do cardio, pra dois aparelhos separando o mesmo não duplicarem.
+    Mesma regra no meudia.mjs (meu-dia-dados): mudou aqui, mude lá. */
+function splitCardio(){
+  let changed = false;
+  for (const w of Object.values(S.workouts)){
+    const cs = w.cardio || [], keep = w.items.length || w.quick || !w.done ? 0 : 1;
+    if (cs.length <= keep) continue;
+    cs.slice(keep).forEach((c, i) => {
+      const cid = c.id || `${w.id}-${i}`, id = "w-" + cid, at = (w.createdAt || 0) + 1 + i;
+      if (!S.workouts[id]) S.workouts[id] = {id, date: w.date, createdAt: at, updatedAt: w.updatedAt || at, finishedAt: at, name: cardioName(c), items: [], cardio: [{...c, id: cid}], done: true};
+    });
+    w.cardio = cs.slice(0, keep);
+    if (w.done && !wHasData(w)) delete S.workouts[w.id]; // só tinha o cardio
+    changed = true;
+  }
+  if (changed) save();
+}
 function saveW(w){ w.updatedAt = Date.now(); save(); syncSoon(20000); } // na academia: junta as séries num envio só
 function makeItem(ex, target, w){
   const x = exInfo(ex) || {id: ex, name: ex, muscle: "peito", mode: "total"};
@@ -239,8 +258,18 @@ function fillWorkout(wid){
   const w = S.workouts[wid]; if (!w) return;
   const day = planDay(w);
   if (day && !w.items.length){ w.items = day.items.map(x => makeItem(x.ex, x, w)); if (w.date === today()) w.done = false; saveW(w); }
-  closeSheet(); viewId = wid; trainHome = false; openItems.clear(); closedItems.clear();
-  setTab("train"); renderTrain(); window.scrollTo(0, 0);
+  closeSheet(); openItems.clear(); closedItems.clear();
+  showWorkout(wid);
+}
+/** abre um treino na aba Treino, de qualquer lugar (o setTab limpa o treino aberto, por isso vem antes) */
+function showWorkout(wid){
+  setTab("train"); viewId = wid; trainHome = false; renderTrain(); window.scrollTo(0, 0);
+}
+/** detalhe curto de um treino, pras listas: "18 séries · 62 min", "10 min", "55 min, 975 m" */
+function workoutBrief(w){
+  const n = wSetCount(w), cs = w.cardio || [], min = wMinutes(w);
+  if (!n && !w.quick && cs.length) return cs.map(c => [`${c.min} min`, cardioDist(c)].filter(Boolean).join(", ")).join(" · ");
+  return [n ? `${n} ${n === 1 ? "série" : "séries"}` : w.quick ? "sem séries registradas" : "", min ? `${min} min` : ""].filter(Boolean).join(" · ");
 }
 /** o botão "Treino" do Diário: um lugar só. Com plano: "fiz esse treino" (um toque), registrar as séries, ou outro dia do plano */
 function trainDaySheet(date){
@@ -249,8 +278,8 @@ function trainDaySheet(date){
   const ws = workoutsSorted().filter(w => w.date === date && wHasData(w)), cur = S.train[date];
   const sug = ws.length ? null : nextDay(r, date === today() ? null : date);
   const label = date === today() ? "hoje" : relDay(date);
-  const wRow = w => { const n = wSetCount(w), c = (w.cardio || []).map(cardioShort).join(", ");
-    return `<div class="tdrow">${icon("check")}<span><b>${esc(w.name)}</b><small>${esc([n ? `${n} séries` : w.quick ? "sem séries registradas" : "", c].filter(Boolean).join(" · "))}</small></span>
+  const wRow = w => { const n = wSetCount(w);
+    return `<div class="tdrow">${icon("check")}<span><b>${esc(w.name)}</b><small>${esc(workoutBrief(w))}</small></span>
       <button class="btn sm sec" data-w="${w.id}">${n || !w.quick ? "Abrir" : "Registrar séries"}</button></div>`; };
   const others = r.days.filter(d => d !== sug && !ws.some(w => w.dayId === d.id));
   openSheet(`<h2>Treino · ${esc(label)}</h2>
@@ -376,6 +405,7 @@ $("#trainBody").addEventListener("click", e => {
   else if (t === "templates") templatesSheet();
   else if (t === "blank") blankPlan();
   else if (t === "open"){ viewId = b.dataset.w; renderTrain(); window.scrollTo(0, 0); }
+  else if (t === "daylist") dayWorkoutsSheet(b.dataset.day);
   else if (t === "allhist") allHistSheet();
   else if (t === "exprog") exProgressSheet();
   else if (t === "day"){ const d = r?.days.find(x => x.id === b.dataset.day); if (d) dayEditor(r.id, structuredClone(d), false); }
@@ -404,7 +434,7 @@ function renderLogger(w){
     : `<div class="card empty">Nenhum exercício ainda. Adicione abaixo.</div>`;
   const cardio = w.cardio || [];
   if (cardio.length) h += `<div class="card cardio-list">${cardio.map((c, i) => `<button class="hrw wrap" data-a="cardio" data-ci="${i}">${icon(cardioIcon(c))}<span><b>${esc(cardioName(c))}</b><small>${esc(cardioBits(c).join(" · "))}</small>${c.note ? `<small class="cnote">${esc(c.note)}</small>` : ""}</span>${icon("edit")}</button>`).join("")}</div>`;
-  h += `<div class="row2"><button class="btn sec" data-a="addex">${icon("plus")} Exercício</button><button class="btn sec" data-a="addcardio">${icon("run")} Cardio</button></div>`;
+  if (!cardioOnly) h += `<div class="row2"><button class="btn sec" data-a="addex">${icon("plus")} Exercício</button><button class="btn sec" data-a="addcardio">${icon("run")} Cardio</button></div>`;
   h += live ? `<button class="btn full big finish" data-a="finish">${icon("check")} Terminar treino</button>`
     : `<button class="btn full sec" data-a="back">${icon("left")} Voltar</button>`;
   $("#trainBody").innerHTML = h;
@@ -466,7 +496,7 @@ $("#trainBody").addEventListener("click", e => {
   if (a === "fill") return fillWorkout(w.id);
   if (a === "back") return leaveWorkout();
   if (a === "addex") return addExercise(w.id);
-  if (a === "addcardio") return cardioSheet(w.id);
+  if (a === "addcardio") return cardioSheet(null, -1, w.date);
   if (a === "cardio") return cardioSheet(w.id, +b.dataset.ci);
   if (!it) return;
   if (a === "toggle"){
@@ -622,9 +652,10 @@ function noteSheet(ex, name){
 function workoutMenu(wid){
   const w = S.workouts[wid]; if (!w) return;
   const timer = S.settings.restTimer !== false;
+  const cardioOnly = !w.items.length && (w.cardio || []).length;
   actionSheet(w.name, [
-    {icon: "plus", label: "Adicionar exercício", fn: () => addExercise(wid)},
-    {icon: "run", label: "Adicionar cardio", fn: () => cardioSheet(wid)},
+    ...(cardioOnly ? [] : [{icon: "plus", label: "Adicionar exercício", fn: () => addExercise(wid)}]),
+    {icon: "run", label: cardioOnly ? "Adicionar outro cardio" : "Adicionar cardio", sub: "fica separado, no mesmo dia", fn: () => cardioSheet(null, -1, w.date)},
     {icon: "bolt", label: `Descanso automático: ${timer ? "ligado" : "desligado"}`, sub: "conta o descanso depois de cada série (2–3 min nos compostos, 1–1,5 min nos isolados)",
       fn: () => { S.settings.restTimer = !timer; save(); closeSheet(); toast(timer ? "Descanso automático desligado" : "Descanso automático ligado"); }},
     {icon: "edit", label: "Mudar nome ou data", fn: () => renameSheet(wid)},
@@ -763,7 +794,7 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
   const distIn = () => cur?.dist ? inVal(type === "natacao" ? cur.dist : Math.round(cur.dist) / 1000) : "";
   const lapsIn = cur?.type === "natacao" && +cur.pool > 0 && +cur.dist > 0 ? inVal(Math.round(cur.dist / cur.pool * 10) / 10) : "";
   const nIn = (id, ph, val, dec) => `<input type="text" inputmode="${dec ? "decimal" : "numeric"}" autocomplete="off" id="${id}" value="${val}" placeholder="${ph}">`;
-  openSheet(`<h2>${cur ? "Editar cardio" : "Cardio"}</h2><div class="sub">Fica no treino e marca o hábito. As kcal do relógio são só informação: não entram nas calorias do dia.</div>
+  openSheet(`<h2>${cur ? "Editar cardio" : "Cardio"}</h2><div class="sub">Fica como um treino separado e marca o hábito. As kcal do relógio são só informação: não entram nas calorias do dia.</div>
     <div class="quick" id="cType">${CARDIO.map(([k, l]) => `<button data-c="${k}" class="${k === type ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="grid2"><div><label class="f">Minutos</label>${nIn("cMin", "25", iv("min"))}</div>
     <div><label class="f" id="cDistL">Distância</label>${nIn("cDist", "—", distIn(), true)}</div></div>
@@ -807,16 +838,19 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
       speed: SPEED_T.includes(type) ? numList($("#cSpeed").value, 0.5, 40) : null, incline: INCL_T.includes(type) ? numList($("#cIncl").value, 0, 40) : null,
       note: $("#cNote").value.trim().slice(0, 200) || null};
     for (const [k, v] of Object.entries(opt)) if (v == null || (Array.isArray(v) && !v.length)) delete c[k]; else c[k] = v;
-    let W = wid ? S.workouts[wid] : null;
-    if (!W){ W = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: sw ? "Natação" : "Cardio", items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
+    let W = cur ? Object.values(S.workouts).find(x => (x.cardio || []).some(k => k.id === cur.id)) || S.workouts[wid] : null;
+    if (!W){ W = {id: "w-" + uid(), date, createdAt: Date.now(), updatedAt: Date.now(), name: cardioName(c), items: [], cardio: [], done: true, finishedAt: Date.now()}; S.workouts[W.id] = W; }
     W.cardio = W.cardio || [];
-    if (cur) W.cardio[ci] = c; else W.cardio.push(c);
+    const at = cur ? W.cardio.findIndex(k => k.id === cur.id) : -1;
+    if (at >= 0) W.cardio[at] = c; else W.cardio.push(c);
+    if (cur && !W.items.length && [cardioName(cur), "Cardio"].includes(W.name)) W.name = cardioName(c); // mudou o tipo: o nome acompanha
     markHabit(W); saveW(W); syncSoon(1500); closeSheet(); renderAll(); buzz();
     toast(`${cardioShort(c)} ✓`);
   };
   if (cur) $("#cDel").onclick = () => {
-    const W = S.workouts[wid]; W.cardio.splice(ci, 1);
-    if (!wHasData(W) && W.done) delete S.workouts[wid]; else saveW(W);
+    const W = Object.values(S.workouts).find(x => (x.cardio || []).some(k => k.id === cur.id)); if (!W) return closeSheet();
+    W.cardio = W.cardio.filter(k => k.id !== cur.id);
+    if (!wHasData(W) && W.done) delete S.workouts[W.id]; else saveW(W);
     save(); closeSheet(); renderAll();
   };
 }
@@ -929,6 +963,13 @@ function allHistSheet(){
   openSheet(`<h2>Todos os treinos</h2><div class="sub">${hist.length} treinos registrados</div><div class="hcards">${histVisualHTML(hist, 9999)}</div>
     <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
   $("#sheet").onclick = e => { const b = e.target.closest("[data-w]"); if (b){ viewId = b.dataset.w; closeSheet(); setTab("train"); renderTrain(); window.scrollTo(0, 0); } };
+}
+/** os treinos de um dia (musculação, natação e cada cardio, separados) */
+function dayWorkoutsSheet(date){
+  const ws = workoutsSorted().filter(w => w.date === date && wHasData(w));
+  openSheet(`<h2>Treinos · ${esc(relDay(date))}</h2><div class="hcards">${ws.map(histCard).join("")}</div>
+    <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
+  $("#sheet").onclick = e => { const b = e.target.closest("[data-w]"); if (b){ closeSheet(); showWorkout(b.dataset.w); } };
 }
 /** sessões de um exercício: [{w, it, best (melhor série), m (métrica)}] */
 function exSessions(ex){

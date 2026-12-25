@@ -14,7 +14,7 @@ const STEP_GOAL = () => +S.settings.stepGoal || 8000;
 
 /** números do treino (o que o relógio mandou e o que o app conta) */
 function wStats(w){
-  const cs = w.cardio || [], sum = f => cs.reduce((n, c) => n + (+f(c) || 0), 0);
+  const cs = [...(w.cardio || []), ...(w.watch ? [w.watch] : [])], sum = f => cs.reduce((n, c) => n + (+f(c) || 0), 0);
   const kcal = sum(c => c.kcal), kcalEst = sum(c => c.kcal ? 0 : c.kcalEst), kcalTotal = sum(c => c.kcalTotal);
   const hrc = cs.filter(c => +c.hr > 0 && +c.min > 0), hrMin = hrc.reduce((n, c) => n + +c.min, 0);
   const hr = hrc.length ? Math.round(hrc.reduce((n, c) => n + c.hr * c.min, 0) / hrMin) : null;
@@ -55,12 +55,12 @@ function weekStripHTML(){
   const t = today(), mon = weekStart(t);
   const cells = Array.from({length: 7}, (_, i) => {
     const d = addDays(mon, i), ws = workoutsSorted().filter(w => w.date === d && wHasData(w)), tr = S.train[d];
-    const kinds = [...new Set(ws.map(wKind))];
+    const kinds = ws.map(wKind).sort((a, b) => (b === "musc") - (a === "musc")); // um ícone por treino, musculação primeiro
     if (!kinds.length && tr) kinds.push(tr.type === "musc" ? "musc" : "cardio");
     const k = kinds[0], [, ic, col] = k ? KINDS[k] : [];
     const lab = fmtDay(d, {weekday: "short"}).slice(0, 3);
-    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}" ${ws.length ? `data-t="open" data-w="${ws.at(-1).id}"` : "disabled"} style="${col ? `--c:var(${col})` : ""}">
-      <small>${esc(lab)}</small><i>${k ? icon(ic) : parseYmd(d).getDate()}</i>${kinds.length > 1 ? `<em>+${kinds.length - 1}</em>` : ""}</button>`;
+    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}" ${ws.length > 1 ? `data-t="daylist" data-day="${d}"` : ws.length ? `data-t="open" data-w="${ws[0].id}"` : "disabled"} style="${col ? `--c:var(${col})` : ""}">
+      <small>${esc(lab)}</small><i>${k ? icon(ic) : parseYmd(d).getDate()}</i>${kinds.length > 1 ? `<span class="wkx">${kinds.slice(1, 4).map(x => `<em style="--c:var(${KINDS[x][2]})">${icon(KINDS[x][1])}</em>`).join("")}</span>` : ""}</button>`;
   }).join("");
   return `<div class="wkstrip">${cells}</div>`;
 }
@@ -142,7 +142,6 @@ function histCard(w){
   else { big = s.sets ? `${s.sets} séries` : "feito"; sub = [s.min ? `${s.min} min` : "", s.prs ? `${s.prs} ${s.prs === 1 ? "recorde" : "recordes"}` : ""]; }
   const kc = s.kcal || s.kcalEst;
   if (kc) sub.push(`${s.kcal ? "" : "≈"}${kc} kcal`);
-  if (k === "musc" && (w.cardio || []).length) sub.push((w.cardio || []).map(cardioShort).join(", "));
   return `<button class="hcard" data-t="open" data-w="${w.id}" style="--c:var(${col})"><i>${icon(ic)}</i>
     <span><small>${esc(k === "musc" ? lab : w.name !== lab ? lab : "")}</small><b>${esc(w.name)}</b><em>${esc(big)}</em><small>${esc(sub.filter(Boolean).join(" · "))}</small></span>
     <span class="hd"><b>${esc(fmtDay(w.date, {weekday: "short"}))}</b><small>${esc(fmtDay(w.date))}</small>${c && c.day <= 60 ? `<small class="cy">dia ${c.day}</small>` : ""}</span></button>`;

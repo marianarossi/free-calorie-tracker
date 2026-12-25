@@ -74,6 +74,52 @@ function healthProgressHTML(range){
     ${healthStale() ? `<div class="hstale">${icon("x")} O iPhone não manda dados há ${healthStale()} dias. Confira a automação do Atalho.</div>` : ""}`;
 }
 
+/* ---------- treinos do relógio → cards ----------
+   saude.json traz dias[data].treinos = [{id, tipo, nome, hora, min, kcal?, kcalTotal?, dist?, fc?}].
+   Já tem um parecido lançado à mão ou pelo Claude? Só completa o que falta. Senão cria um treino separado.
+   hk = id do relógio; settings.hkDone = os já tratados (apagou o card? não volta). Ids fixos: dois aparelhos não duplicam. */
+const WATCH_DAYS = 14;
+function watchFill(c, t){
+  for (const [k, v] of [["kcal", t.kcal], ["kcalTotal", t.kcalTotal], ["dist", t.dist], ["hr", t.fc]]) if (v && !c[k]){ c[k] = v; if (k === "dist") delete c.distEst; }
+  if (c.kcal) delete c.kcalEst;
+  c.hk = t.id;
+}
+function watchImport(){
+  const doc = healthDoc(); if (!doc) return false;
+  const from = addDays(today(), -WATCH_DAYS), done = new Set(S.settings.hkDone || []), before = JSON.stringify([S.workouts, S.settings.hkDone || []]);
+  for (const [date, h] of Object.entries(doc.dias || {})) if (date >= from && date <= today()) for (const t of h.treinos || []){
+    const autoId = "w-hk" + t.id, auto = S.workouts[autoId], ws = Object.values(S.workouts).filter(w => w.date === date && w.id !== autoId);
+    if (t.tipo === "musc"){
+      if (ws.some(w => w.watch?.hk === t.id)){ if (auto) delete S.workouts[autoId]; done.add(t.id); continue; }
+      const m = ws.filter(w => !w.watch && (w.quick || w.items.some(it => doneSets(it).length))).sort((a, b) => wSetCount(b) - wSetCount(a))[0];
+      const watch = {hk: t.id, min: t.min, ...(t.kcal ? {kcal: t.kcal} : {}), ...(t.kcalTotal ? {kcalTotal: t.kcalTotal} : {}), ...(t.fc ? {hr: t.fc} : {})};
+      if (m && (auto || !done.has(t.id))){ m.watch = watch; m.updatedAt = Date.now(); if (auto) delete S.workouts[autoId]; done.add(t.id); }
+      else if (!m && !auto && !done.has(t.id) && date < today()){ // hoje ela ainda pode registrar as séries: espera o dia acabar
+        const at = watchTime(date, t.hora);
+        S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: "Musculação", items: [], cardio: [], done: true, quick: true, watch, by: "relogio"};
+        markHabit(S.workouts[autoId]); done.add(t.id);
+      }
+      continue;
+    }
+    if (ws.some(w => (w.cardio || []).some(c => c.hk === t.id))){ if (auto) delete S.workouts[autoId]; done.add(t.id); continue; }
+    if (done.has(t.id) && !auto) continue; // apagado de propósito
+    const cand = ws.flatMap(w => (w.cardio || []).map(c => ({w, c}))).filter(({c}) => !c.hk && c.type === t.tipo && Math.abs(c.min - t.min) <= Math.max(5, t.min * 0.35))
+      .sort((a, b) => Math.abs(a.c.min - t.min) - Math.abs(b.c.min - t.min))[0];
+    if (cand){ watchFill(cand.c, t); cand.w.updatedAt = Date.now(); if (auto) delete S.workouts[autoId]; }
+    else if (!auto){
+      const at = watchTime(date, t.hora), c = {id: "hk" + t.id, type: CARDIO.some(x => x[0] === t.tipo) ? t.tipo : "outro", min: t.min};
+      watchFill(c, t);
+      S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: c.type === "outro" ? t.nome || "Cardio" : cardioName(c), items: [], cardio: [c], done: true, by: "relogio"};
+      markHabit(S.workouts[autoId]);
+    }
+    done.add(t.id);
+  }
+  const list = [...done].sort().slice(-200);
+  if (JSON.stringify([S.workouts, list]) === before) return false;
+  S.settings.hkDone = list; save(); return true;
+}
+const watchTime = (date, hora) => new Date(`${date}T${/^\d\d:\d\d$/.test(hora || "") ? hora : "12:00"}:00`).getTime();
+
 /* busca ao abrir, ao voltar pro app e a cada 10 min aberto */
 document.addEventListener("visibilitychange", () => { if (!document.hidden) healthFetch(); });
 window.addEventListener("online", () => healthFetch());

@@ -80,13 +80,17 @@ function renderHabits(){
     ["water", "Água", h.water ? "meta batida" : `${fmt((S.water[curDate] || 0) / 1000, 1)} de ${fmt((S.settings.waterGoal || 2000) / 1000, 1)} L`, "drop"],
     ["log", "Registro", h.log ? "feito" : "nada ainda", "note"],
   ];
+  const ws = workoutsSorted().filter(w => w.date === curDate && wHasData(w)); // cada treino do dia numa linha: musculação, natação, caminhada…
   const n = items.filter(i => h[i[0]]).length;
   $("#habits").innerHTML = `<div class="hh"><b>Hábitos ${curDate === today() ? "de hoje" : "do dia"}</b><span>${n}/3${n === 3 ? " ✓" : ""}</span></div>
-    <div class="hrow">${items.map(([k, l, s, ic]) => `<button class="hb hb-${k}${h[k] ? " on" : ""}" ${k === "train" ? 'id="trainBtn"' : `data-hint="${k}"`} aria-pressed="${h[k]}"><i>${icon(h[k] ? "check" : ic)}</i><span><b>${esc(l)}</b><small>${esc(s)}</small></span></button>`).join("")}</div>`;
+    <div class="hrow">${items.map(([k, l, s, ic]) => `<button class="hb hb-${k}${h[k] ? " on" : ""}" ${k === "train" ? 'id="trainBtn"' : `data-hint="${k}"`} aria-pressed="${h[k]}"><i>${icon(h[k] ? "check" : ic)}</i><span><b>${esc(l)}</b><small>${esc(s)}</small></span></button>`).join("")}</div>
+    ${ws.length ? `<div class="dwk">${ws.map(w => { const [, ic, col] = KINDS[wKind(w)];
+      return `<button data-w="${w.id}" style="--c:var(${col})"><i>${icon(ic)}</i><b>${esc(w.name)}</b><small>${esc(workoutBrief(w))}</small>${icon("right")}</button>`; }).join("")}</div>` : ""}`;
   $("#habits").classList.toggle("done", n === 3);
 }
 $("#habits").onclick = e => {
   if (e.target.closest("#trainBtn")) return trainDaySheet(curDate); // com plano: "fiz esse treino"; sem plano: tipo e músculos
+  const wb = e.target.closest("[data-w]"); if (wb) return showWorkout(wb.dataset.w);
   const k = e.target.closest("[data-hint]")?.dataset.hint;
   if (k === "water") toast("A água marca sozinha quando você bate a meta");
   if (k === "log") toast("Marca sozinho quando você registra alguma refeição");

@@ -103,7 +103,7 @@ window.EXERCISES = [
 ];
 
 // Tipos de cardio (minutos e, se quiser, distância, velocidade, inclinação, kcal e FC do relógio: as kcal não entram nas calorias do dia)
-window.CARDIO_TYPES = [["caminhada", "Caminhada inclinada"], ["natacao", "Natação"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
+window.CARDIO_TYPES = [["caminhada", "Caminhada"], ["natacao", "Natação"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
 
 // Planos prontos pra começar (depois cada pessoa edita o seu).
 // Cada exercício: [id, séries, reps mín, reps máx]
