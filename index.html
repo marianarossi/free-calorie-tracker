@@ -13,8 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preload" href="vendor/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="vendor/fonts/martian-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
 <script>/* tema antes de desenhar, pra não piscar (o applyTheme confirma depois) */
 try{if(localStorage.getItem("meudia:design")==="2"){var s=JSON.parse(localStorage.getItem("meudia:v1")).settings,h=document.documentElement;h.dataset.theme=s.theme==="light"||s.theme==="dark"?s.theme:matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";h.dataset.palette=s.palette||"grafite"}}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
@@ -91,6 +90,11 @@ try{if(localStorage.getItem("meudia:design")==="2"){var s=JSON.parse(localStorag
     <div id="dayView">
     <div class="week" id="week"></div>
 
+    <div class="searchrow">
+      <button class="searchbar" id="searchBtn"><svg class="ic"><use href="#i-search"/></svg><span>Buscar alimento, marca, receita…</span></button>
+      <button class="round" id="quickBtn" aria-label="Adição rápida (só calorias)"><svg class="ic"><use href="#i-bolt"/></svg></button>
+    </div>
+
     <div class="hero" id="hero">
       <div class="sumtop">
         <button class="sumk" data-nut="kcal" aria-label="Calorias: ver de onde vieram"><small id="kcalLbl"></small><b id="kcalBig">0</b><span id="hGoal"></span></button>
@@ -103,21 +107,17 @@ try{if(localStorage.getItem("meudia:design")==="2"){var s=JSON.parse(localStorag
     </div>
 
     <div id="pending"></div>
-
-    <div class="searchrow">
-      <button class="searchbar" id="searchBtn"><svg class="ic"><use href="#i-search"/></svg><span>Buscar alimento, marca, receita…</span></button>
-      <button class="round" id="quickBtn" aria-label="Adição rápida (só calorias)"><svg class="ic"><use href="#i-bolt"/></svg></button>
-    </div>
+    <div id="insights"></div>
+    <div class="card water" id="water"></div>
+    <div id="duos"></div>
+    <button class="card health hidden" id="health" aria-label="Passos e sono do iPhone"></button>
     <div id="shortcutsWrap" class="hidden"><div class="chips" id="shortcuts" aria-label="Atalhos"></div></div>
 
-    <div class="card water" id="water"></div>
     <div class="dayhead" id="habits"></div>
     <div id="dayEmpty"></div>
     <div id="meals"></div>
     <div id="dayDone"></div>
 
-    <button class="card health hidden" id="health" aria-label="Passos e sono do iPhone"></button>
-    <div id="insights"></div>
     <div id="nag"></div>
     </div>
   </section>
@@ -203,6 +203,8 @@ try{if(localStorage.getItem("meudia:design")==="2"){var s=JSON.parse(localStorag
 <script src="vendor/zxing.min.js" defer></script>
 <script src="foods.js" defer></script>
 <script src="exercises.js" defer></script>
+<script src="js/lang-en.js" defer></script>
+<script src="js/i18n.js" defer></script>
 <script src="js/core.js" defer></script>
 <script src="js/food.js" defer></script>
 <script src="js/diary.js" defer></script>
