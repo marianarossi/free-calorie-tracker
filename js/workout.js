@@ -173,7 +173,7 @@ function shownWorkout(){
   if (viewId) return S.workouts[viewId];
   return trainHome ? null : openWorkout();
 }
-function trainEnter(){ trainHome = false; if (viewId && S.workouts[viewId]?.done) viewId = null; }
+function trainEnter(){ trainDay = null; trainHome = false; if (viewId && S.workouts[viewId]?.done) viewId = null; }
 /** tira as séries que não foram feitas e os exercícios sem nenhuma */
 function cleanWorkout(w){
   for (const it of w.items) it.sets = doneSets(it);
@@ -319,9 +319,10 @@ function trainDaySheet(date){
 }
 
 /* ---------- tela ---------- */
+let trainDay = null; // dia escolhido nas bolinhas (null = hoje)
 function renderTrain(){
   finalizeStale();
-  const w = shownWorkout(), cyc = cycleInfo(today());
+  const w = shownWorkout(), day = w ? today() : trainDay || today(), cyc = cycleInfo(day);
   const cycTxt = cyc && cyc.day <= 120 ? $t` · dia ${cyc.day} do ciclo${cyc.phase ? `, ${cyc.phase === "menstruação" ? $t("menstruada") : $t`fase ${$t(cyc.phase)}`}` : ""}` : "";
   const top = $("#trainTop");
   if (w){
@@ -331,7 +332,7 @@ function renderTrain(){
       <button class="round" id="tMenu" aria-label="Opções do treino">${icon("more")}</button>`;
     renderLogger(w);
   } else {
-    top.innerHTML = $t`<div class="titlebtn"><small>${esc(fmtDay(today(), {weekday: "long", day: "numeric", month: "long"}) + cycTxt)}</small><h1>Treino</h1></div>${gearBtn()}`;
+    top.innerHTML = $t`<div class="titlebtn"><small>${esc(fmtDay(day, {weekday: "long", day: "numeric", month: "long"}) + cycTxt)}</small><h1>Treino</h1></div>${gearBtn()}`;
     renderTrainHome();
   }
 }
@@ -340,8 +341,10 @@ function renderTrain(){
 function renderTrainHome(){
   const r = activeRoutine(), open = openWorkout(), nd = nextDay(r);
   const doneToday = workoutsSorted().filter(w => w.date === today() && w.done && wHasData(w));
-  let h = activityHTML(r) + weekStripHTML();
-  if (open){
+  const day = trainDay || today(), past = day !== today();
+  let h = weekStripHTML(day) + activityHTML(r, day) + dayTrainHTML(day);
+  if (past) {} // outro dia: só os números e os treinos dele
+  else if (open){
     const n = wSetCount(open), ex = open.items.filter(it => doneSets(it).length).length, min = wMinutes(open);
     h += $t`<div class="hero thero"><small>treino em andamento</small><b>${esc($name(open.name))}</b>
       <div class="tprev">${ex} de ${open.items.length} exercícios · ${n} ${n === 1 ? $t("série") : $t("séries")}${min ? ` · ${min} min` : ""}</div>
@@ -354,10 +357,10 @@ function renderTrainHome(){
       <button class="btn hi full" data-t="templates">${icon("layers")} Escolher um plano pronto</button>
       <button class="btn ghostl full" data-t="blank">${icon("plus")} Montar o meu do zero</button></div>`;
   }
-  h += $t`<div class="row3"><button class="btn sec" data-t="swim">${icon("swim")} Natação</button><button class="btn sec" data-t="cardio">${icon("run")} Cardio</button><button class="btn sec" data-t="free">${icon("plus")} Livre</button></div>`;
-  const hist = workoutsSorted().filter(wHasData).reverse();
+  if (!past) h += $t`<div class="row3"><button class="btn sec" data-t="swim">${icon("swim")} Natação</button><button class="btn sec" data-t="cardio">${icon("run")} Cardio</button><button class="btn sec" data-t="free">${icon("plus")} Livre</button></div>`;
+  const hist = workoutsSorted().filter(w => wHasData(w) && w.date !== day).reverse(), allN = workoutsSorted().filter(wHasData).length;
   if (hist.length){
-    h += $t`<div class="sec-title"><span>Treinos</span>${hist.length > 8 ? $t`<button class="linkish sm" data-t="allhist">ver todos (${hist.length})</button>` : ""}</div>
+    h += $t`<div class="sec-title"><span>${hist.length < allN ? $t("Outros treinos") : $t("Treinos")}</span>${allN > 8 ? $t`<button class="linkish sm" data-t="allhist">ver todos (${allN})</button>` : ""}</div>
       <div class="hcards">${histVisualHTML(hist)}</div>`;
   }
   h += weeksChartHTML();
@@ -412,7 +415,8 @@ $("#trainBody").addEventListener("click", e => {
   else if (t === "templates") templatesSheet();
   else if (t === "blank") blankPlan();
   else if (t === "open"){ viewId = b.dataset.w; renderTrain(); window.scrollTo(0, 0); }
-  else if (t === "daylist") dayWorkoutsSheet(b.dataset.day);
+  else if (t === "wday"){ trainDay = b.dataset.day === today() ? null : b.dataset.day; renderTrain(); }
+  else if (t === "markday") trainDaySheet(b.dataset.day);
   else if (t === "allhist") allHistSheet();
   else if (t === "exprog") exProgressSheet();
   else if (t === "day"){ const d = r?.days.find(x => x.id === b.dataset.day); if (d) dayEditor(r.id, structuredClone(d), false); }
@@ -970,13 +974,6 @@ function allHistSheet(){
   openSheet($t`<h2>Todos os treinos</h2><div class="sub">${hist.length} treinos registrados</div><div class="hcards">${histVisualHTML(hist, 9999)}</div>
     <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
   $("#sheet").onclick = e => { const b = e.target.closest("[data-w]"); if (b){ viewId = b.dataset.w; closeSheet(); setTab("train"); renderTrain(); window.scrollTo(0, 0); } };
-}
-/** os treinos de um dia (musculação, natação e cada cardio, separados) */
-function dayWorkoutsSheet(date){
-  const ws = workoutsSorted().filter(w => w.date === date && wHasData(w));
-  openSheet($t`<h2>Treinos · ${esc(relDay(date))}</h2><div class="hcards">${ws.map(histCard).join("")}</div>
-    <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
-  $("#sheet").onclick = e => { const b = e.target.closest("[data-w]"); if (b){ closeSheet(); showWorkout(b.dataset.w); } };
 }
 /** sessões de um exercício: [{w, it, best (melhor série), m (métrica)}] */
 function exSessions(ex){

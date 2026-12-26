@@ -9,7 +9,7 @@ function wKind(w){
   if (w.quick || w.items.some(it => doneSets(it).length)) return "musc";
   return (w.cardio || []).some(c => c.type === "natacao") ? "swim" : "cardio";
 }
-const KINDS = {musc: [$t("Musculação"), "dumbbell", "--musc"], swim: [$t("Natação"), "swim", "--swim"], cardio: [$t("Cardio"), "run", "--move"]};
+const KINDS = {musc: [$t("Musculação"), "dumbbell", "--musc"], swim: [$t("Natação"), "swim", "--swim"], cardio: [$t("Cardio"), "run", "--cardio"]};
 const STEP_GOAL = () => +S.settings.stepGoal || 8000;
 
 /** números do treino (o que o relógio mandou e o que o app conta) */
@@ -35,34 +35,42 @@ function ringsSVG(vals){
     return `<circle cx="55" cy="55" r="${r}" fill="none" stroke="var(${v.c})" stroke-opacity=".22" stroke-width="${W}"/>
       <circle cx="55" cy="55" r="${r}" fill="none" stroke="var(${v.c})" stroke-width="${W}" stroke-linecap="round" stroke-dasharray="${(L * p).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 55 55)"${p ? "" : ` stroke-opacity="0"`}/>`; }).join("")}</svg>`;
 }
-function activityHTML(r){
-  const t = today(), hd = healthDay(t), mon = weekStart(t);
+function activityHTML(r, t = today()){ // t = dia escolhido nas bolinhas
+  const hd = healthDay(t), mon = weekStart(t), sun = addDays(mon, 6);
   const steps = hd?.passos ?? null;
   const todayW = workoutsSorted().filter(w => w.date === t && wHasData(w));
   const min = todayW.reduce((n, w) => n + wMinutes(w), 0), kcal = todayW.reduce((n, w) => { const s = wStats(w); return n + (s.kcal || s.kcalEst); }, 0);
-  const days = Object.keys(S.train).filter(d => d >= mon && d <= t).length, goalDays = r?.days.length || 5;
-  const vals = [{c: "--per", p: steps != null ? steps / STEP_GOAL() : 0}, {c: "--train", p: min / 45}, {c: "--water", p: days / goalDays}];
+  const days = Object.keys(S.train).filter(d => d >= mon && d <= sun && d <= today()).length, goalDays = r?.days.length || 5;
+  const vals = [{c: "--r1", p: steps != null ? steps / STEP_GOAL() : 0}, {c: "--r2", p: min / 45}, {c: "--r3", p: days / goalDays}];
   return $t`<div class="card actcard">${ringsSVG(vals)}
     <div class="actv">
-      <div style="--c:var(--per)"><span>${icon("foot")} Passos</span><b>${steps != null ? fmtSteps(steps) : "—"}<small>/${fmtSteps(STEP_GOAL())}</small></b></div>
-      <div style="--c:var(--train)"><span>${icon("clock")} Treino hoje</span><b>${min}<small> min</small>${kcal ? `<small> · ${kcal} kcal</small>` : ""}</b></div>
-      <div style="--c:var(--water)"><span>${icon("cal")} Semana</span><b>${days}<small>/${goalDays} dias</small></b></div>
+      <div style="--c:var(--r1)"><span>${icon("foot")} Passos</span><b>${steps != null ? fmtSteps(steps) : "—"}<small>/${fmtSteps(STEP_GOAL())}</small></b></div>
+      <div style="--c:var(--r2)"><span>${icon("clock")} ${t === today() ? $t("Treino hoje") : $t("Treino")}</span><b>${min}<small> min</small>${kcal ? `<small> · ${kcal} kcal</small>` : ""}</b></div>
+      <div style="--c:var(--r3)"><span>${icon("cal")} Semana</span><b>${days}<small>/${goalDays} dias</small></b></div>
     </div></div>`;
 }
 
-/* ---------- a semana (seg–dom) ---------- */
-function weekStripHTML(){
-  const t = today(), mon = weekStart(t);
+/* ---------- a semana (seg–dom): tocar num dia mostra os números dele ---------- */
+function weekStripHTML(sel = today()){
+  const t = today(), mon = weekStart(sel);
   const cells = Array.from({length: 7}, (_, i) => {
     const d = addDays(mon, i), ws = workoutsSorted().filter(w => w.date === d && wHasData(w)), tr = S.train[d];
     const kinds = ws.map(wKind).sort((a, b) => (b === "musc") - (a === "musc")); // um ícone por treino, musculação primeiro
     if (!kinds.length && tr) kinds.push(tr.type === "musc" ? "musc" : "cardio");
     const k = kinds[0], [, ic, col] = k ? KINDS[k] : [];
-    const lab = fmtDay(d, {weekday: "short"}).slice(0, 3);
-    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}" ${ws.length > 1 ? `data-t="daylist" data-day="${d}"` : ws.length ? `data-t="open" data-w="${ws[0].id}"` : "disabled"} style="${col ? `--c:var(${col})` : ""}">
+    const lab = d === t ? $t("hoje") : fmtDay(d, {weekday: "short"}).slice(0, 3);
+    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}${d === sel ? " sel" : ""}" data-t="wday" data-day="${d}" aria-pressed="${d === sel}" aria-label="${esc(fmtDay(d, {weekday: "long", day: "numeric", month: "long"}))}${kinds.length ? `: ${kinds.map(x => KINDS[x][0]).join(", ")}` : ""}"${d > t ? " disabled" : ""} style="${col ? `--c:var(${col})` : ""}">
       <small>${esc(lab)}</small><i>${k ? icon(ic) : parseYmd(d).getDate()}</i>${kinds.length > 1 ? `<span class="wkx">${kinds.slice(1, 4).map(x => `<em style="--c:var(${KINDS[x][2]})">${icon(KINDS[x][1])}</em>`).join("")}</span>` : ""}</button>`;
   }).join("");
-  return `<div class="wkstrip">${cells}</div>`;
+  return $t`<div class="wknav"><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, -7)}" aria-label="Semana anterior">${icon("left")}</button><div class="wkstrip">${cells}</div><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, 7) > t ? t : addDays(sel, 7)}" aria-label="Próxima semana"${addDays(mon, 7) > t ? " disabled" : ""}>${icon("right")}</button></div>`;
+}
+/** os treinos do dia escolhido: tocar num cartão abre o treino */
+function dayTrainHTML(d){
+  const isToday = d === today(), ws = workoutsSorted().filter(w => w.date === d && w.done && wHasData(w)), tr = S.train[d];
+  if (isToday && !ws.length) return "";
+  const head = $t`<div class="sec-title"><span>${isToday ? $t("Treinos de hoje") : esc(fmtDay(d, {weekday: "long", day: "numeric", month: "short"}).replace(/^./, c => c.toUpperCase()))}</span>${isToday ? "" : $t`<button class="linkish sm" data-t="wday" data-day="${today()}">voltar pra hoje</button>`}</div>`;
+  if (ws.length) return head + `<div class="hcards">${ws.map(histCard).join("")}</div>`;
+  return head + $t`<div class="card nodayw"><span>${tr ? $t`Marcado como feito: ${esc(TRAIN_TYPES.find(x => x[0] === tr.type)?.[1] || $t("Treino"))}` : $t("Nenhum treino nesse dia")}</span><button class="btn sec" data-t="markday" data-day="${d}">${tr ? $t("Editar") : $t("Marcar treino")}</button></div>`;
 }
 
 /* ---------- sugestão do dia ---------- */
@@ -168,12 +176,12 @@ function weeksChartHTML(){
   const hi = Math.max(5, ...weeks.map(w => w.n)), H = 90;
   const bars = weeks.map((w, i) => { let y = H, segs = "";
     for (const k of ["musc", "swim", "cardio"]){ const v = w.c[k]; if (!v) continue; const h = v / hi * H; y -= h;
-      segs += `<rect x="${i * 40 + 8}" y="${y.toFixed(1)}" width="24" height="${Math.max(0, h - 2).toFixed(1)}" rx="5" fill="var(${KINDS[k][2]})"/>`; }
+      segs += `<rect x="${i * 40 + 8}" y="${y.toFixed(1)}" width="24" height="${Math.max(0, h - 2).toFixed(1)}" rx="5" class="sg ${k}"/>`; }
     return segs + `<text x="${i * 40 + 20}" y="${H + 14}" text-anchor="middle"${i === N - 1 ? ` class="now"` : ""}>${esc(fmtDay(w.s, {day: "numeric"}))}</text>${w.n ? `<text x="${i * 40 + 20}" y="${y - 4}" text-anchor="middle" class="v">${w.n}</text>` : ""}`; }).join("");
   const avg = weeks.slice(0, -1).filter(w => w.n).reduce((n, w, _, a) => n + w.n / a.length, 0);
   return $t`<div class="sec-title"><span>Últimas 8 semanas</span><span>${avg ? $t`média ${fmt(avg, 1)} treinos/sem` : ""}</span></div>
     <div class="card wchart chart"><svg viewBox="0 0 320 ${H + 18}" role="img" aria-label="Treinos por semana">${bars}</svg>
-    <div class="wlegend">${["musc", "swim", "cardio"].map(k => `<span style="--c:var(${KINDS[k][2]})"><i></i>${KINDS[k][0]}</span>`).join("")}</div></div>`;
+    <div class="wlegend">${["musc", "swim", "cardio"].map(k => `<span class="sg ${k}"><i></i>${KINDS[k][0]}</span>`).join("")}</div></div>`;
 }
 
 /* ---------- natação: cartão com gráfico de distância ---------- */
@@ -200,19 +208,19 @@ function workoutSummaryHTML(w){
   const ats = w.items.flatMap(it => doneSets(it).map(x => +x.at || 0)).filter(Boolean);
   const hhmm = ms => new Date(ms).toLocaleTimeString(EN ? LOCALE : "pt-PT", {hour: "2-digit", minute: "2-digit"});
   const range = ats.length >= 2 ? `${hhmm(Math.min(...ats))}–${hhmm(Math.max(...ats))}` : "";
-  const tile = (l, v, u = "") => v == null || v === "" || v === 0 ? "" : `<div class="st"><span>${l}</span><b>${v}<small>${u}</small></b></div>`;
+  const tile = (l, v, u = "", tc = "--ink") => v == null || v === "" || v === 0 ? "" : `<div class="st" style="--tc:var(${tc})"><span>${l}</span><b>${v}<small>${u}</small></b></div>`;
   const pace = s.swim ? swimPace(s.swim).replace(" /100 m", "") : "";
   const tiles = [
-    tile($t("Tempo"), s.min || null, " min", "--accent"),
-    s.kcal ? tile($t("Kcal ativas"), s.kcal, "", "--per") : tile($t("Kcal estimadas"), s.kcalEst ? "≈" + s.kcalEst : null, "", "--per"),
-    tile($t("Kcal totais"), s.kcalTotal || null, "", "--per"),
-    tile($t("FC média"), s.hr, " bpm", "--warn"),
-    tile($t("Distância"), s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--water"),
-    tile($t("Ritmo"), pace, " /100 m", "--water"),
-    tile($t("Séries"), s.sets || null, "", "--accent"),
-    tile($t("Exercícios"), s.ex || null, "", "--accent"),
-    tile($t("Recordes"), s.prs || null, "", "--carb"),
-    tile($t("Esforço"), s.effort, "/10", "--gord"),
+    tile($t("Tempo"), s.min || null, " min", "--w-time"),
+    s.kcal ? tile($t("Kcal ativas"), s.kcal, "", "--r1") : tile($t("Kcal estimadas"), s.kcalEst ? "≈" + s.kcalEst : null, "", "--r1"),
+    tile($t("Kcal totais"), s.kcalTotal || null, "", "--r1"),
+    tile($t("FC média"), s.hr, " bpm", "--w-hr"),
+    tile($t("Distância"), s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--r3"),
+    tile($t("Ritmo"), pace, " /100 m", "--r3"),
+    tile($t("Séries"), s.sets || null, "", "--r2"),
+    tile($t("Exercícios"), s.ex || null, "", "--r2"),
+    tile($t("Recordes"), s.prs || null, "", "--w-time"),
+    tile($t("Esforço"), s.effort, "/10", "--cardio"),
   ].filter(Boolean).join("");
   let laps = "";
   const sc = s.swim;

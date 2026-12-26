@@ -19,7 +19,7 @@ const NUTS = [
 ];
 const DEFAULT_GOALS = Object.fromEntries(NUTS.map(n => [n.k, n.goal]));
 const MEALS = [$t("Café da manhã"), $t("Almoço"), $t("Lanche"), $t("Jantar"), $t("Outros")];
-const MEAL_COLORS = ["--move", "--musc", "--acuc", "--fib", "--sal"]; // só no ícone da refeição
+const MEAL_COLORS = ["--move", "--water", "--pink", "--fib", "--sal"]; // só no ícone da refeição
 const MEAL_ICONS = ["sun", "bowl", "apple", "moon", "cookie"];
 const KCAL_PER_KG = 7700;
 const OFF = "https://world.openfoodfacts.org";

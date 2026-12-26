@@ -2,6 +2,7 @@
 // Chave = o texto em português exatamente como está no código, com {0}, {1}… no lugar dos valores.
 // Mudou um texto no código? Mude a chave aqui também, senão ele aparece em português.
 window.LANG_EN = {
+  "Treino hoje": "Workout today", "Editar": "Edit", "anel fechado: os 3": "full ring: all 3", "Outros treinos": "Other workouts", "Treinos de hoje": "Today's workouts", "voltar pra hoje": "back to today", "Marcado como feito: {0}": "Marked as done: {0}", "Nenhum treino nesse dia": "No workout that day", "Semana anterior": "Previous week", "Próxima semana": "Next week",
   // resumo, Diário (simples e linha do tempo), cores
   "{0} de {1} kcal": "{0} of {1} kcal",
   "{0} kcal planejadas": "{0} kcal planned",
@@ -496,7 +497,6 @@ window.LANG_EN = {
   "Calendário de hábitos": "Habit calendar",
   "Mês anterior": "Previous month",
   "Próximo mês": "Next month",
-  "os 3": "all 3",
   "{0} seguidos registrando": "{0} in a row logging",
   "recorde {0}": "record {0}",
   "{0} seguidos na meta de água": "{0} in a row at the water goal",

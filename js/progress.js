@@ -7,7 +7,7 @@ const TDEE_WINDOW = 28;
 
 /* ---------- calendário de hábitos ---------- */
 let calMonth = today().slice(0, 7); // "AAAA-MM"
-const HABITS = [["train", $t("Treino"), "--train"], ["water", $t("Água"), "--water"], ["log", $t("Registro"), "--move"]];
+const HABITS = [["train", $t("Treino"), "--train"], ["water", $t("Água"), "--water"], ["log", $t("Registro"), "--log"]];
 function renderCal(){
   const t = today(), [y, m] = calMonth.split("-").map(Number), first = `${calMonth}-01`;
   const days = new Date(y, m, 0).getDate(), lead = (parseYmd(first).getDay() + 6) % 7, logged = loggedDates();
@@ -19,14 +19,14 @@ function renderCal(){
     if (!fut && n === 3) full++; if (!fut && n) any++;
     const per = onPeriod(ds), pred = predictedPeriod(ds);
     cells += `<button class="cd${n === 3 ? " all" : ""}${ds === t ? " today" : ""}${per ? " per" : ""}${pred ? " per-pred" : ""}" data-cday="${ds}"${fut ? " disabled" : ""} aria-label="${fmtDay(ds, {day: "numeric", month: "long"})}: ${HABITS.filter(x => h[x[0]]).map(x => x[1]).join(", ") || $t("nada")}${per ? $t(", menstruação") : ""}${pred ? $t(", menstruação prevista") : ""}">
-      <b>${d}</b><span class="dots">${HABITS.map(([k]) => `<i class="${h[k] ? "on" : ""}" data-h="${k}"></i>`).join("")}</span></button>`;
+      <b style="${HABITS.map(([k, , c], i) => h[k] ? `--h${i + 1}:var(${c})` : "").filter(Boolean).join(";")}"><em>${d}</em></b></button>`;
   }
   const stat = k => { const s = streaks(habitDates(k)); return s; };
   const wkStart = addDays(t, -((parseYmd(t).getDay() + 6) % 7));
   const trainWeek = Object.keys(S.train).filter(d => d >= wkStart && d <= t).length, trainMonth = Object.keys(S.train).filter(d => d.startsWith(t.slice(0, 7))).length;
   const sLog = stat("log"), sWater = stat("water");
   $("#pcal").innerHTML = $t`<div class="ch calh"><span>Calendário de hábitos</span><div class="calnav"><button class="round sm ghost" id="calPrev" aria-label="Mês anterior">${icon("left")}</button><b>${esc(title)}</b><button class="round sm ghost" id="calNext" aria-label="Próximo mês"${calMonth >= t.slice(0, 7) ? " disabled" : ""}>${icon("right")}</button></div></div>
-    <div class="legend3">${HABITS.map(([k, l]) => `<span><i data-h="${k}"></i>${l}</span>`).join("")}<span class="allk"><i></i>os 3</span><span class="perk"><i></i>menstruação</span></div>
+    <div class="legend3">${HABITS.map(([k, l]) => `<span><i data-h="${k}"></i>${l}</span>`).join("")}<span class="allk"><i></i>anel fechado: os 3</span><span class="perk"><i></i>menstruação</span></div>
     <div class="calgrid">${(EN ? [..."MTWTFSS"] : [..."STQQSSD"]).map(w => `<span class="wd">${w}</span>`).join("")}${cells}</div>
     <div class="calsum">${any ? $t`${full} ${full === 1 ? $t("dia") : $t("dias")} com os 3 hábitos neste mês` : $t("Nenhum hábito marcado neste mês ainda")}</div>
     ${cycleHTML()}

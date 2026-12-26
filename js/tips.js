@@ -11,7 +11,7 @@
    - Como está hoje: fome e energia de 1 a 5 em S.days[data] (o Claude também grava).
    ========================================================= */
 const TIP_CATS = {dieta: [$t("Comida"), "--move", "bowl"], treino: [$t("Treino"), "--musc", "dumbbell"], saude: [$t("Saúde"), "--good", "bolt"],
-  ciclo: [$t("Ciclo"), "--per", "drop"], sono: [$t("Sono"), "--sleep", "moon"], agua: [$t("Água"), "--water", "drop"], humor: [$t("Como você está"), "--acuc", "note"]};
+  ciclo: [$t("Ciclo"), "--per", "drop"], sono: [$t("Sono"), "--sleep", "moon"], agua: [$t("Água"), "--water", "drop"], humor: [$t("Como você está"), "--pink", "note"]};
 const TIPS_HIDE_KEY = "meudia:tipsHide";
 const minKcal = () => num(S.profile.minKcal) || 0;
 function tipsHidden(){ try { return JSON.parse(localStorage.getItem(TIPS_HIDE_KEY)) || {}; } catch { return {}; } }
