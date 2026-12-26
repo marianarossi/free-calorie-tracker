@@ -46,7 +46,7 @@ function cardioBits(c){
     c.incline?.length ? `inclinação ${listTxt(c.incline)}%` : "",
     c.kcal ? `${c.kcal} kcal no relógio${c.kcalTotal ? ` (${c.kcalTotal} totais)` : ""}` : c.kcalTotal ? `${c.kcalTotal} kcal totais no relógio` : "",
     c.kcalEst ? `≈ ${c.kcalEst} kcal estimadas` : "",
-    c.hr ? `FC ${c.hr}` : "", c.effort ? `esforço ${c.effort}/10` : ""].filter(Boolean);
+    c.hr ? `FC ${c.hr}${c.hrMax ? ` (máx. ${c.hrMax})` : ""}` : "", c.effort ? `esforço ${c.effort}/10` : ""].filter(Boolean);
 }
 /** músculos do treino: os mesmos do hábito do Diário (menos "corpo todo") */
 const WMUSCLES = MUSCLES.filter(m => m[0] !== "corpo");

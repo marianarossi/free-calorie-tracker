@@ -76,23 +76,30 @@ function healthProgressHTML(range){
 
 /* ---------- treinos do relógio → cards ----------
    saude.json traz dias[data].treinos = [{id, tipo, nome, hora, min, kcal?, kcalTotal?, dist?, fc?}].
-   Já tem um parecido lançado à mão ou pelo Claude? Só completa o que falta. Senão cria um treino separado.
+   Já tem um parecido lançado à mão ou pelo Claude? Os números do relógio valem mais. Senão cria um treino separado.
+   hkv = os dados já aplicados: só mexe de novo se o relógio mandar algo diferente (edições no app ficam).
    hk = id do relógio; settings.hkDone = os já tratados (apagou o card? não volta). Ids fixos: dois aparelhos não duplicam. */
 const WATCH_DAYS = 14;
 function watchFill(c, t){
-  for (const [k, v] of [["kcal", t.kcal], ["kcalTotal", t.kcalTotal], ["dist", t.dist], ["hr", t.fc]]) if (v && !c[k]){ c[k] = v; if (k === "dist") delete c.distEst; }
+  // início→fim inclui pausas: só troca os minutos se a duração veio do relógio ou se o card não tinha nada dele
+  if (t.min && (t.dur || !(c.kcal || c.kcalTotal || c.hr))) c.min = t.min;
+  for (const [k, v] of [["kcal", t.kcal], ["kcalTotal", t.kcalTotal], ["hr", t.fc], ["hrMax", t.fcMax]]) if (v) c[k] = v;
+  if (t.dist && !(c.distEst && c.dist)) c.dist = t.dist; // distância estimada = correção dela (relógio no modo errado)
   if (c.kcal) delete c.kcalEst;
-  c.hk = t.id;
+  c.hk = t.id; c.hkv = watchSig(t);
 }
+const watchSig = t => [t.min, t.dur, t.kcal, t.kcalTotal, t.dist, t.fc, t.fcMax].map(v => v || "").join("|");
 function watchImport(){
   const doc = healthDoc(); if (!doc) return false;
   const from = addDays(today(), -WATCH_DAYS), done = new Set(S.settings.hkDone || []), before = JSON.stringify([S.workouts, S.settings.hkDone || []]);
   for (const [date, h] of Object.entries(doc.dias || {})) if (date >= from && date <= today()) for (const t of h.treinos || []){
     const autoId = "w-hk" + t.id, auto = S.workouts[autoId], ws = Object.values(S.workouts).filter(w => w.date === date && w.id !== autoId);
     if (t.tipo === "musc"){
+      const watch = {hk: t.id, min: t.min, ...(t.kcal ? {kcal: t.kcal} : {}), ...(t.kcalTotal ? {kcalTotal: t.kcalTotal} : {}), ...(t.fc ? {hr: t.fc} : {}), ...(t.fcMax ? {hrMax: t.fcMax} : {})};
+      const had = Object.values(S.workouts).find(w => w.date === date && w.watch?.hk === t.id);
+      if (had && JSON.stringify(had.watch) !== JSON.stringify(watch)){ had.watch = watch; had.updatedAt = Date.now(); }
       if (ws.some(w => w.watch?.hk === t.id)){ if (auto) delete S.workouts[autoId]; done.add(t.id); continue; }
       const m = ws.filter(w => !w.watch && (w.quick || w.items.some(it => doneSets(it).length))).sort((a, b) => wSetCount(b) - wSetCount(a))[0];
-      const watch = {hk: t.id, min: t.min, ...(t.kcal ? {kcal: t.kcal} : {}), ...(t.kcalTotal ? {kcalTotal: t.kcalTotal} : {}), ...(t.fc ? {hr: t.fc} : {})};
       if (m && (auto || !done.has(t.id))){ m.watch = watch; m.updatedAt = Date.now(); if (auto) delete S.workouts[autoId]; done.add(t.id); }
       else if (!m && !auto && !done.has(t.id) && date < today()){ // hoje ela ainda pode registrar as séries: espera o dia acabar
         const at = watchTime(date, t.hora);
@@ -101,6 +108,7 @@ function watchImport(){
       }
       continue;
     }
+    for (const w of Object.values(S.workouts)) if (w.date === date) for (const c of w.cardio || []) if (c.hk === t.id && c.hkv !== watchSig(t)){ watchFill(c, t); w.updatedAt = Date.now(); }
     if (ws.some(w => (w.cardio || []).some(c => c.hk === t.id))){ if (auto) delete S.workouts[autoId]; done.add(t.id); continue; }
     if (done.has(t.id) && !auto) continue; // apagado de propósito
     const cand = ws.flatMap(w => (w.cardio || []).map(c => ({w, c}))).filter(({c}) => !c.hk && c.type === t.tipo && Math.abs(c.min - t.min) <= Math.max(5, t.min * 0.35))
