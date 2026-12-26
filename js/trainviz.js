@@ -9,7 +9,7 @@ function wKind(w){
   if (w.quick || w.items.some(it => doneSets(it).length)) return "musc";
   return (w.cardio || []).some(c => c.type === "natacao") ? "swim" : "cardio";
 }
-const KINDS = {musc: ["Musculação", "dumbbell", "--accent"], swim: ["Natação", "swim", "--water"], cardio: ["Cardio", "run", "--carb"]};
+const KINDS = {musc: [$t("Musculação"), "dumbbell", "--accent"], swim: [$t("Natação"), "swim", "--water"], cardio: [$t("Cardio"), "run", "--carb"]};
 const STEP_GOAL = () => +S.settings.stepGoal || 8000;
 
 /** números do treino (o que o relógio mandou e o que o app conta) */
@@ -42,7 +42,7 @@ function activityHTML(r){
   const min = todayW.reduce((n, w) => n + wMinutes(w), 0), kcal = todayW.reduce((n, w) => { const s = wStats(w); return n + (s.kcal || s.kcalEst); }, 0);
   const days = Object.keys(S.train).filter(d => d >= mon && d <= t).length, goalDays = r?.days.length || 5;
   const vals = [{c: "--per", p: steps != null ? steps / STEP_GOAL() : 0}, {c: "--lime", p: min / 45}, {c: "--water", p: days / goalDays}];
-  return `<div class="card actcard">${ringsSVG(vals)}
+  return $t`<div class="card actcard">${ringsSVG(vals)}
     <div class="actv">
       <div style="--c:var(--per)"><span>${icon("foot")} Passos</span><b>${steps != null ? fmtSteps(steps) : "—"}<small>/${fmtSteps(STEP_GOAL())}</small></b></div>
       <div style="--c:var(--lime)"><span>${icon("clock")} Treino hoje</span><b>${min}<small> min</small>${kcal ? `<small> · ${kcal} kcal</small>` : ""}</b></div>
@@ -81,54 +81,54 @@ function suggestToday(r){
   if (S.train[t]) mode = "done";
   else {
     const lastPlan = ws.at(-1), swamSince = lastPlan && workoutsSorted().some(w => w.date > lastPlan.date && wKind(w) === "swim");
-    if (streak >= 6) { mode = "rest"; why.push({ic: "moon", t: `${streak} dias seguidos de treino: hoje o corpo agradece um descanso ou uma natação leve.`}); }
-    else if (lastPlan && done.size === 0 && !swamSince && lastPlan.date < t){ mode = "swim"; why.push({ic: "swim", t: "Você fechou a volta do plano: é o seu dia de natação (ou descanso) antes de começar a próxima."}); }
+    if (streak >= 6) { mode = "rest"; why.push({ic: "moon", t: $t`${streak} dias seguidos de treino: hoje o corpo agradece um descanso ou uma natação leve.`}); }
+    else if (lastPlan && done.size === 0 && !swamSince && lastPlan.date < t){ mode = "swim"; why.push({ic: "swim", t: $t("Você fechou a volta do plano: é o seu dia de natação (ou descanso) antes de começar a próxima.")}); }
     if (mode === "plan"){
       const tn = tired(nd);
       if (tn.length){
         const alt = left.find(d => d !== nd && !tired(d).length);
-        if (alt){ pick = alt; why.push({ic: "refresh", t: `${tn.map(muscleLabel).join(" e ")} ainda recuperando (treinou ${relDay(last[tn[0]])}). ${alt.name} está descansado.`}); }
-        else why.push({ic: "clock", t: `${tn.map(muscleLabel).join(" e ")} treinou ${relDay(last[tn[0]])}: se estiver dolorido, vá mais leve hoje.`});
+        if (alt){ pick = alt; why.push({ic: "refresh", t: $t`${tn.map(muscleLabel).join(EN ? " and " : " e ")} ainda recuperando (treinou ${relDay(last[tn[0]])}). ${$name(alt.name)} está descansado.`}); }
+        else why.push({ic: "clock", t: $t`${tn.map(muscleLabel).join(EN ? " and " : " e ")} treinou ${relDay(last[tn[0]])}: se estiver dolorido, vá mais leve hoje.`});
       } else {
         const ms = main(nd).filter(m => last[m]);
-        if (ms.length){ const m = ms.sort((a, b) => last[a].localeCompare(last[b]))[0]; why.push({ic: "check", t: `${muscleLabel(m)} descansado: o último foi ${relDay(last[m])}.`}); }
-        else why.push({ic: "check", t: `É o próximo da ordem do plano (dia ${r.days.indexOf(nd) + 1} de ${r.days.length}).`});
+        if (ms.length){ const m = ms.sort((a, b) => last[a].localeCompare(last[b]))[0]; why.push({ic: "check", t: $t`${muscleLabel(m)} descansado: o último foi ${relDay(last[m])}.`}); }
+        else why.push({ic: "check", t: $t`É o próximo da ordem do plano (dia ${r.days.indexOf(nd) + 1} de ${r.days.length}).`});
       }
     }
   }
   const sl = hd?.sono?.total;
   if (sl && mode !== "done"){
-    if (sl < 360) why.push({ic: "moon", t: `Dormiu ${fmtSleep(sl)}: treine, mas pare 2–3 repetições antes da falha e tire 1 série se pesar.`});
-    else if (sl >= 450 && mode === "plan") why.push({ic: "moon", t: `Dormiu bem (${fmtSleep(sl)}): bom dia pra tentar subir carga.`});
+    if (sl < 360) why.push({ic: "moon", t: $t`Dormiu ${fmtSleep(sl)}: treine, mas pare 2–3 repetições antes da falha e tire 1 série se pesar.`});
+    else if (sl >= 450 && mode === "plan") why.push({ic: "moon", t: $t`Dormiu bem (${fmtSleep(sl)}): bom dia pra tentar subir carga.`});
   }
-  if (di.energia && di.energia <= 2 && mode !== "done") why.push({ic: "bolt", t: "Energia baixa hoje: aquecimento mais longo e foco em manter as cargas, sem buscar recorde."});
-  if (di.fome >= 4 && mode === "plan") why.push({ic: "bowl", t: "Fome alta: antes do treino, algo leve (fruta com mel ou um leite proteico) e a refeição grande depois."});
+  if (di.energia && di.energia <= 2 && mode !== "done") why.push({ic: "bolt", t: $t("Energia baixa hoje: aquecimento mais longo e foco em manter as cargas, sem buscar recorde.")});
+  if (di.fome >= 4 && mode === "plan") why.push({ic: "bowl", t: $t("Fome alta: antes do treino, algo leve (fruta com mel ou um leite proteico) e a refeição grande depois.")});
   const ph = typeof cyclePhase === "function" ? cyclePhase(cycleInfo(t)) : null;
-  if (ph === "menstruação" && mode !== "done") why.push({ic: "drop", t: "Primeiros dias da menstruação: a força pode oscilar. Manter a carga já é ótimo."});
-  else if (ph === "folicular" && mode === "plan") why.push({ic: "drop", t: "Fase folicular: costuma ser a melhor fase pra força. Aproveite pra progredir."});
-  else if (ph === "pré-menstrual" && mode !== "done") why.push({ic: "drop", t: "Fase pré-menstrual: cansaço e inchaço são comuns. Se pesar, faça o treino com 1 série a menos."});
+  if (ph === "menstruação" && mode !== "done") why.push({ic: "drop", t: $t("Primeiros dias da menstruação: a força pode oscilar. Manter a carga já é ótimo.")});
+  else if (ph === "folicular" && mode === "plan") why.push({ic: "drop", t: $t("Fase folicular: costuma ser a melhor fase pra força. Aproveite pra progredir.")});
+  else if (ph === "pré-menstrual" && mode !== "done") why.push({ic: "drop", t: $t("Fase pré-menstrual: cansaço e inchaço são comuns. Se pesar, faça o treino com 1 série a menos.")});
   return {pick, nd, mode, why: why.slice(0, 3)};
 }
 function suggestHTML(r, sg, doneToday){
   const p = sg.pick, i = r.days.indexOf(p), names = p.items.map(x => exInfo(x.ex)?.name || x.ex);
   const whyH = sg.why.length ? `<ul class="why">${sg.why.map(x => `<li>${icon(x.ic)}<span>${esc(x.t)}</span></li>`).join("")}</ul>` : "";
-  const chips = `<div class="dchips">${r.days.map((d, j) => d === p ? "" : `<button data-t="start" data-day="${d.id}"><i>${j + 1}</i>${esc(d.name)}</button>`).join("")}</div>`;
+  const chips = `<div class="dchips">${r.days.map((d, j) => d === p ? "" : `<button data-t="start" data-day="${d.id}"><i>${j + 1}</i>${esc($name(d.name))}</button>`).join("")}</div>`;
   if (sg.mode === "done" || sg.mode === "rest" || sg.mode === "swim"){
-    const title = sg.mode === "done" ? "Treino de hoje feito" : sg.mode === "swim" ? "Dia de natação" : "Dia de descanso";
-    return `<div class="hero thero sug"><small>${icon("spark")} sugestão de hoje</small><b>${title}</b>
-      ${sg.mode === "done" && doneToday.length ? `<div class="tprev">${esc(doneToday.map(w => w.name).join(", "))}. Amanhã: ${esc(sg.nd.name)}.</div>` : ""}
+    const title = sg.mode === "done" ? $t("Treino de hoje feito") : sg.mode === "swim" ? $t("Dia de natação") : $t("Dia de descanso");
+    return $t`<div class="hero thero sug"><small>${icon("spark")} sugestão de hoje</small><b>${title}</b>
+      ${sg.mode === "done" && doneToday.length ? $t`<div class="tprev">${esc(doneToday.map(w => $name(w.name)).join(", "))}. Amanhã: ${esc($name(sg.nd.name))}.</div>` : ""}
       ${whyH}
-      ${sg.mode === "done" ? "" : `<button class="btn lime full big" data-t="swim">${icon("swim")} Registrar natação</button>`}
-      <button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">${icon("dumbbell")} ${sg.mode === "done" ? "Treinar de novo" : "Treinar mesmo assim"}: ${esc(sg.nd.name)}</button>
+      ${sg.mode === "done" ? "" : $t`<button class="btn lime full big" data-t="swim">${icon("swim")} Registrar natação</button>`}
+      <button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">${icon("dumbbell")} ${sg.mode === "done" ? $t("Treinar de novo") : $t("Treinar mesmo assim")}: ${esc($name(sg.nd.name))}</button>
       ${chips}</div>`;
   }
-  return `<div class="hero thero sug">${doneToday.length ? `<div class="tdone">${icon("check")} Hoje você já fez ${esc(doneToday.map(w => w.name).join(", "))}</div>` : ""}
-    <small>${icon("spark")} sugestão de hoje · dia ${i + 1} de ${r.days.length}${p !== sg.nd ? " · fora da ordem" : ""}</small><b>${esc(p.name)}</b>
+  return $t`<div class="hero thero sug">${doneToday.length ? $t`<div class="tdone">${icon("check")} Hoje você já fez ${esc(doneToday.map(w => $name(w.name)).join(", "))}</div>` : ""}
+    <small>${icon("spark")} sugestão de hoje · dia ${i + 1} de ${r.days.length}${p !== sg.nd ? $t(" · fora da ordem") : ""}</small><b>${esc($name(p.name))}</b>
     <div class="tprev">${esc(names.slice(0, 4).join(" · "))}${names.length > 4 ? ` <span>+${names.length - 4}</span>` : ""}</div>
     <div class="tmeta">${p.items.length} exercícios · ${daySets(p)} séries</div>
     ${whyH}
     <button class="btn lime full big" data-t="start" data-day="${p.id}">${icon("dumbbell")} Começar</button>
-    ${p !== sg.nd ? `<button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">Seguir a ordem: ${esc(sg.nd.name)}</button>` : ""}
+    ${p !== sg.nd ? $t`<button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">Seguir a ordem: ${esc($name(sg.nd.name))}</button>` : ""}
     <button class="btn ghostl full" data-t="quick" data-day="${p.id}">${icon("check")} Já fiz, só marcar como feito</button>
     ${chips}</div>`;
 }
@@ -139,12 +139,12 @@ function histCard(w){
   let big, sub = [];
   if (k === "swim"){ big = s.swim ? cardioDist(s.swim) : `${s.min} min`; sub = [swimPace(s.swim || {}), s.swim ? `${s.min} min` : ""]; }
   else if (k === "cardio"){ big = `${s.min} min`; sub = [s.dist ? (s.distEst ? "~" : "") + (s.dist >= 1000 ? `${fmt(s.dist / 1000, 2)} km` : `${fmt(s.dist, 0)} m`) : ""]; }
-  else { big = s.sets ? `${s.sets} séries` : "feito"; sub = [s.min ? `${s.min} min` : "", s.prs ? `${s.prs} ${s.prs === 1 ? "recorde" : "recordes"}` : ""]; }
+  else { big = s.sets ? $t`${s.sets} séries` : $t("feito"); sub = [s.min ? `${s.min} min` : "", s.prs ? `${s.prs} ${s.prs === 1 ? $t("recorde") : $t("recordes")}` : ""]; }
   const kc = s.kcal || s.kcalEst;
   if (kc) sub.push(`${s.kcal ? "" : "≈"}${kc} kcal`);
   return `<button class="hcard" data-t="open" data-w="${w.id}" style="--c:var(${col})"><i>${icon(ic)}</i>
-    <span><small>${esc(k === "musc" ? lab : w.name !== lab ? lab : "")}</small><b>${esc(w.name)}</b><em>${esc(big)}</em><small>${esc(sub.filter(Boolean).join(" · "))}</small></span>
-    <span class="hd"><b>${esc(fmtDay(w.date, {weekday: "short"}))}</b><small>${esc(fmtDay(w.date))}</small>${c && c.day <= 60 ? `<small class="cy">dia ${c.day}</small>` : ""}</span></button>`;
+    <span><small>${esc(k === "musc" ? lab : $name(w.name) !== lab ? lab : "")}</small><b>${esc($name(w.name))}</b><em>${esc(big)}</em><small>${esc(sub.filter(Boolean).join(" · "))}</small></span>
+    <span class="hd"><b>${esc(fmtDay(w.date, {weekday: "short"}))}</b><small>${esc(fmtDay(w.date))}</small>${c && c.day <= 60 ? $t`<small class="cy">dia ${c.day}</small>` : ""}</span></button>`;
 }
 function histVisualHTML(hist, max = 8){
   let h = "", m = "";
@@ -171,7 +171,7 @@ function weeksChartHTML(){
       segs += `<rect x="${i * 40 + 8}" y="${y.toFixed(1)}" width="24" height="${Math.max(0, h - 2).toFixed(1)}" rx="5" fill="var(${KINDS[k][2]})"/>`; }
     return segs + `<text x="${i * 40 + 20}" y="${H + 14}" text-anchor="middle"${i === N - 1 ? ` class="now"` : ""}>${esc(fmtDay(w.s, {day: "numeric"}))}</text>${w.n ? `<text x="${i * 40 + 20}" y="${y - 4}" text-anchor="middle" class="v">${w.n}</text>` : ""}`; }).join("");
   const avg = weeks.slice(0, -1).filter(w => w.n).reduce((n, w, _, a) => n + w.n / a.length, 0);
-  return `<div class="sec-title"><span>Últimas 8 semanas</span><span>${avg ? `média ${fmt(avg, 1)} treinos/sem` : ""}</span></div>
+  return $t`<div class="sec-title"><span>Últimas 8 semanas</span><span>${avg ? $t`média ${fmt(avg, 1)} treinos/sem` : ""}</span></div>
     <div class="card wchart chart"><svg viewBox="0 0 320 ${H + 18}" role="img" aria-label="Treinos por semana">${bars}</svg>
     <div class="wlegend">${["musc", "swim", "cardio"].map(k => `<span style="--c:var(${KINDS[k][2]})"><i></i>${KINDS[k][0]}</span>`).join("")}</div></div>`;
 }
@@ -183,13 +183,13 @@ function swimVisualHTML(){
   const withD = sw.filter(x => +x.c.dist > 0), r30 = withD.filter(x => x.w.date >= addDays(today(), -29)), m30 = r30.reduce((n, x) => n + +x.c.dist, 0);
   const best = [...withD].sort((a, b) => b.c.dist - a.c.dist)[0];
   const paces = withD.filter(x => +x.c.min > 0).map(x => x.c.min * 60 / x.c.dist * 100), bp = paces.length ? Math.min(...paces) : null;
-  return `<div class="sec-title"><span>Natação</span><span>${sw.length} ${sw.length === 1 ? "vez" : "vezes"}</span></div>
+  return $t`<div class="sec-title"><span>Natação</span><span>${sw.length} ${sw.length === 1 ? $t("vez") : $t("vezes")}</span></div>
     <div class="card swimc">
       <div class="swimt"><div><span>30 dias</span><b>${r30.some(x => x.c.distEst) ? "~" : ""}${fmt(m30, 0)}<small> m</small></b></div>
         <div><span>maior distância</span><b>${best ? `${best.c.distEst ? "~" : ""}${fmt(best.c.dist, 0)}<small> m</small>` : "—"}</b></div>
         <div><span>melhor ritmo</span><b>${bp ? `${Math.floor(bp / 60)}'${pad(Math.round(bp % 60))}"` : "—"}<small>${bp ? " /100 m" : ""}</small></b></div></div>
       ${withD.length >= 2 ? `<div class="chart">${lineChart(withD.map(x => ({date: x.w.date, v: +x.c.dist})))}</div>` : ""}
-      <div class="hlist flat">${[...sw].reverse().slice(0, 4).map(({w, c}) => `<button class="hrw" data-t="open" data-w="${w.id}">${icon("swim")}<span><b>${esc(cardioDist(c) || "distância não anotada")}${swimPace(c) ? ` · ${esc(swimPace(c))}` : ""}</b><small>${esc([relDay(w.date), `${c.min} min`, c.hr ? `FC ${c.hr}` : "", c.kcal ? `${c.kcal} kcal` : c.kcalEst ? `≈${c.kcalEst} kcal` : ""].filter(Boolean).join(" · "))}</small></span>${icon("right")}</button>`).join("")}</div>
+      <div class="hlist flat">${[...sw].reverse().slice(0, 4).map(({w, c}) => `<button class="hrw" data-t="open" data-w="${w.id}">${icon("swim")}<span><b>${esc(cardioDist(c) || $t("distância não anotada"))}${swimPace(c) ? ` · ${esc(swimPace(c))}` : ""}</b><small>${esc([relDay(w.date), `${c.min} min`, c.hr ? $t`FC ${c.hr}` : "", c.kcal ? `${c.kcal} kcal` : c.kcalEst ? `≈${c.kcalEst} kcal` : ""].filter(Boolean).join(" · "))}</small></span>${icon("right")}</button>`).join("")}</div>
       <div class="note">~ = distância estimada. Anote as piscinas e o tamanho da piscina pra ver o ritmo melhorar.</div></div>`;
 }
 
@@ -198,28 +198,28 @@ function workoutSummaryHTML(w){
   const k = wKind(w), [lab, ic, col] = KINDS[k], s = wStats(w), c = cycleInfo(w.date), hd = healthDay(w.date);
   const di = typeof dayInfo === "function" ? dayInfo(w.date) : {};
   const ats = w.items.flatMap(it => doneSets(it).map(x => +x.at || 0)).filter(Boolean);
-  const hhmm = ms => new Date(ms).toLocaleTimeString("pt-PT", {hour: "2-digit", minute: "2-digit"});
+  const hhmm = ms => new Date(ms).toLocaleTimeString(EN ? LOCALE : "pt-PT", {hour: "2-digit", minute: "2-digit"});
   const range = ats.length >= 2 ? `${hhmm(Math.min(...ats))}–${hhmm(Math.max(...ats))}` : "";
   const tile = (l, v, u = "", cc = col) => v == null || v === "" || v === 0 ? "" : `<div class="st" style="--c:var(${cc})"><span>${l}</span><b>${v}<small>${u}</small></b></div>`;
   const pace = s.swim ? swimPace(s.swim).replace(" /100 m", "") : "";
   const tiles = [
-    tile("Tempo", s.min || null, " min", "--accent"),
-    s.kcal ? tile("Kcal ativas", s.kcal, "", "--per") : tile("Kcal estimadas", s.kcalEst ? "≈" + s.kcalEst : null, "", "--per"),
-    tile("Kcal totais", s.kcalTotal || null, "", "--per"),
-    tile("FC média", s.hr, " bpm", "--warn"),
-    tile("Distância", s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--water"),
-    tile("Ritmo", pace, " /100 m", "--water"),
-    tile("Séries", s.sets || null, "", "--accent"),
-    tile("Exercícios", s.ex || null, "", "--accent"),
-    tile("Recordes", s.prs || null, "", "--carb"),
-    tile("Esforço", s.effort, "/10", "--gord"),
+    tile($t("Tempo"), s.min || null, " min", "--accent"),
+    s.kcal ? tile($t("Kcal ativas"), s.kcal, "", "--per") : tile($t("Kcal estimadas"), s.kcalEst ? "≈" + s.kcalEst : null, "", "--per"),
+    tile($t("Kcal totais"), s.kcalTotal || null, "", "--per"),
+    tile($t("FC média"), s.hr, " bpm", "--warn"),
+    tile($t("Distância"), s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--water"),
+    tile($t("Ritmo"), pace, " /100 m", "--water"),
+    tile($t("Séries"), s.sets || null, "", "--accent"),
+    tile($t("Exercícios"), s.ex || null, "", "--accent"),
+    tile($t("Recordes"), s.prs || null, "", "--carb"),
+    tile($t("Esforço"), s.effort, "/10", "--gord"),
   ].filter(Boolean).join("");
   let laps = "";
   const sc = s.swim;
   if (sc && +sc.pool > 0 && !sc.openWater){ const n = Math.round(sc.dist / sc.pool);
-    if (n > 0 && n <= 160) laps = `<div class="laps"><div class="lapsh"><b>${sc.distEst ? "~" : ""}${n} piscinas</b><small>de ${sc.pool} m</small></div><div class="lapg">${Array.from({length: n}, (_, i) => `<i class="${i % 2 ? "b" : ""}"></i>`).join("")}</div></div>`; }
-  const ctx = [hd?.passos != null ? `${icon("foot")}${fmtSteps(hd.passos)} passos` : "", hd?.sono?.total ? `${icon("moon")}dormiu ${fmtSleep(hd.sono.total)}` : "",
-    c && c.day <= 60 ? `${icon("drop")}dia ${c.day} do ciclo` : "", di.fome ? `fome ${di.fome}/5` : "", di.energia ? `energia ${di.energia}/5` : ""].filter(Boolean);
+    if (n > 0 && n <= 160) laps = $t`<div class="laps"><div class="lapsh"><b>${sc.distEst ? "~" : ""}${n} piscinas</b><small>de ${sc.pool} m</small></div><div class="lapg">${Array.from({length: n}, (_, i) => `<i class="${i % 2 ? "b" : ""}"></i>`).join("")}</div></div>`; }
+  const ctx = [hd?.passos != null ? $t`${icon("foot")}${fmtSteps(hd.passos)} passos` : "", hd?.sono?.total ? $t`${icon("moon")}dormiu ${fmtSleep(hd.sono.total)}` : "",
+    c && c.day <= 60 ? $t`${icon("drop")}dia ${c.day} do ciclo` : "", di.fome ? $t`fome ${di.fome}/5` : "", di.energia ? $t`energia ${di.energia}/5` : ""].filter(Boolean);
   const mus = [...new Set(w.items.filter(it => workSets(it).length).map(it => it.muscle))].map(muscleLabel);
   return `<div class="card wsum" style="--c:var(${col})">
     <div class="wsumh"><i>${icon(ic)}</i><span><b>${esc(lab)}</b><small>${esc(fmtDay(w.date, {weekday: "long", day: "numeric", month: "long"}))}${range ? ` · ${range}` : ""}</small></span></div>
@@ -263,7 +263,7 @@ function placeDay(rid, id, to){
     if (!dg) return; const d = dg; dg = null;
     d.rows.forEach(r => { r.style.transform = ""; r.classList.remove("shift", "dragging"); });
     const r = activeRoutine();
-    if (r && d.to !== d.idx && placeDay(r.id, d.id, d.to)){ renderTrain(); toast("Ordem do plano salva", {label: "Desfazer", fn: () => { placeDay(r.id, d.id, d.idx); renderTrain(); }}); }
+    if (r && d.to !== d.idx && placeDay(r.id, d.id, d.to)){ renderTrain(); toast($t("Ordem do plano salva"), {label: $t("Desfazer"), fn: () => { placeDay(r.id, d.id, d.idx); renderTrain(); }}); }
   };
   body.addEventListener("pointerup", end); body.addEventListener("pointercancel", end);
   body.addEventListener("click", e => { if (e.target.closest("[data-grip]")) e.stopPropagation(); }, true);

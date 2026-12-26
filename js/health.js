@@ -14,7 +14,7 @@ let healthAt = 0, healthBusy = false;
 function healthDoc(){ try { return JSON.parse(localStorage.getItem(HEALTH_KEY)) || null; } catch { return null; } }
 const healthDay = d => healthDoc()?.dias?.[d] || null;
 const fmtSleep = m => m == null ? "—" : `${Math.floor(m / 60)}h${pad(Math.round(m % 60))}`;
-const fmtSteps = n => n == null ? "—" : Math.round(n).toLocaleString("pt-PT");
+const fmtSteps = n => n == null ? "—" : Math.round(n).toLocaleString(EN ? LOCALE : "pt-PT");
 
 async function healthFetch(force = false){
   if (!syncReady() || healthBusy || !navigator.onLine) return;
@@ -47,9 +47,9 @@ function renderHealth(){
   const isToday = curDate === today(), sl = h?.sono;
   const stale = healthStale();
   el.innerHTML = `<div class="hgrid">
-      <div class="hcell steps"><i>${icon("run")}</i><span><b>${fmtSteps(h?.passos)}</b><small>${h?.passos == null ? "sem passos" : isToday ? "passos até agora" : "passos"}</small></span></div>
-      <div class="hcell sleep"><i>${icon("moon")}</i><span><b>${sl ? fmtSleep(sl.total) : "—"}</b><small>${sl ? `${esc(sl.deitou)}–${esc(sl.acordou)}${sl.cochilos ? ` + cochilo ${fmtSleep(sl.cochilos)}` : ""}` : "sem sono"}</small></span></div>
-    </div>${stale ? `<div class="hstale">${icon("x")} O iPhone não manda dados há ${stale} dias</div>` : ""}`;
+      <div class="hcell steps"><i>${icon("run")}</i><span><b>${fmtSteps(h?.passos)}</b><small>${h?.passos == null ? $t("sem passos") : isToday ? $t("passos até agora") : $t("passos")}</small></span></div>
+      <div class="hcell sleep"><i>${icon("moon")}</i><span><b>${sl ? fmtSleep(sl.total) : "—"}</b><small>${sl ? `${esc(sl.deitou)}–${esc(sl.acordou)}${sl.cochilos ? $t` + cochilo ${fmtSleep(sl.cochilos)}` : ""}` : $t("sem sono")}</small></span></div>
+    </div>${stale ? $t`<div class="hstale">${icon("x")} O iPhone não manda dados há ${stale} dias</div>` : ""}`;
 }
 $("#health")?.addEventListener("click", () => { setTab("progress"); $("#phealthWrap")?.scrollIntoView({block: "start"}); });
 
@@ -58,20 +58,20 @@ function healthProgressHTML(range){
   const doc = healthDoc(); if (!doc || !Object.keys(doc.dias || {}).length) return null;
   const t = today(), rows = Array.from({length: range}, (_, i) => { const d = addDays(t, i - range + 1), h = doc.dias[d]; return {d, p: h?.passos ?? null, s: h?.sono?.total ?? null, sono: h?.sono}; });
   const full = rows.filter(r => r.d !== t && r.p != null), nights = rows.filter(r => r.s != null);
-  if (!full.length && !nights.length && rows.at(-1).p == null) return `<div class="empty">Nada do iPhone nesse período.</div>`;
+  if (!full.length && !nights.length && rows.at(-1).p == null) return $t`<div class="empty">Nada do iPhone nesse período.</div>`;
   const avg = l => l.reduce((a, b) => a + b, 0) / l.length;
   const pmx = Math.max(1, ...rows.map(r => r.p || 0)), smx = Math.max(480, ...rows.map(r => r.s || 0));
-  const bars = (k, mx, tip, cls) => `<div class="wbars hbars ${cls}">${rows.map(r => `<i class="${r[k] == null ? "none" : ""}${r.d === t ? " now" : ""}" style="height:${r[k] == null ? 2 : Math.max(6, r[k] / mx * 100)}%" title="${fmtDay(r.d)}: ${r[k] == null ? "sem dado" : tip(r)}"></i>`).join("")}</div>`;
+  const bars = (k, mx, tip, cls) => `<div class="wbars hbars ${cls}">${rows.map(r => `<i class="${r[k] == null ? "none" : ""}${r.d === t ? " now" : ""}" style="height:${r[k] == null ? 2 : Math.max(6, r[k] / mx * 100)}%" title="${fmtDay(r.d)}: ${r[k] == null ? $t("sem dado") : tip(r)}"></i>`).join("")}</div>`;
   const best = full.length ? full.reduce((m, r) => r.p > m.p ? r : m) : null;
   const short = nights.filter(r => r.s < 360).length;
   const deep = nights.filter(r => r.sono.profundo != null);
-  return `<div class="hsec"><div class="hlab"><span>${icon("run")} Passos</span><b>${full.length ? fmtSteps(avg(full.map(r => r.p))) : "—"}<small> /dia</small></b></div>
-      ${bars("p", pmx, r => fmtSteps(r.p) + " passos", "steps")}
-      <div class="note" style="margin:6px 0 0;text-align:left">${full.length ? `Média de ${full.length} ${full.length === 1 ? "dia completo" : "dias completos"} (hoje fica de fora)${best ? ` · melhor dia: ${fmtSteps(best.p)} em ${fmtDay(best.d)}` : ""}` : "Ainda sem um dia completo."}</div></div>
+  return $t`<div class="hsec"><div class="hlab"><span>${icon("run")} Passos</span><b>${full.length ? fmtSteps(avg(full.map(r => r.p))) : "—"}<small> /dia</small></b></div>
+      ${bars("p", pmx, r => $t`${fmtSteps(r.p)} passos`, "steps")}
+      <div class="note" style="margin:6px 0 0;text-align:left">${full.length ? $t`Média de ${full.length} ${full.length === 1 ? $t("dia completo") : $t("dias completos")} (hoje fica de fora)${best ? $t` · melhor dia: ${fmtSteps(best.p)} em ${fmtDay(best.d)}` : ""}` : $t("Ainda sem um dia completo.")}</div></div>
     <div class="hsec"><div class="hlab"><span>${icon("moon")} Sono</span><b>${nights.length ? fmtSleep(avg(nights.map(r => r.s))) : "—"}<small> /noite</small></b></div>
       ${bars("s", smx, r => fmtSleep(r.s) + (r.sono?.deitou ? ` (${r.sono.deitou}–${r.sono.acordou})` : ""), "sleep")}
-      <div class="note" style="margin:6px 0 0;text-align:left">${nights.length ? `${nights.length} ${nights.length === 1 ? "noite" : "noites"}${short ? ` · ${short} com menos de 6 h` : " · nenhuma com menos de 6 h"}${deep.length ? ` · profundo ${fmtSleep(avg(deep.map(r => r.sono.profundo)))} e REM ${fmtSleep(avg(deep.map(r => r.sono.rem || 0)))} em média` : ""}` : "Sem noites registradas."}</div></div>
-    ${healthStale() ? `<div class="hstale">${icon("x")} O iPhone não manda dados há ${healthStale()} dias. Confira a automação do Atalho.</div>` : ""}`;
+      <div class="note" style="margin:6px 0 0;text-align:left">${nights.length ? `${nights.length} ${nights.length === 1 ? $t("noite") : $t("noites")}${short ? $t` · ${short} com menos de 6 h` : $t(" · nenhuma com menos de 6 h")}${deep.length ? $t` · profundo ${fmtSleep(avg(deep.map(r => r.sono.profundo)))} e REM ${fmtSleep(avg(deep.map(r => r.sono.rem || 0)))} em média` : ""}` : $t("Sem noites registradas.")}</div></div>
+    ${healthStale() ? $t`<div class="hstale">${icon("x")} O iPhone não manda dados há ${healthStale()} dias. Confira a automação do Atalho.</div>` : ""}`;
 }
 
 /* ---------- treinos do relógio → cards ----------
@@ -103,7 +103,7 @@ function watchImport(){
       if (m && (auto || !done.has(t.id))){ m.watch = watch; m.updatedAt = Date.now(); if (auto) delete S.workouts[autoId]; done.add(t.id); }
       else if (!m && !auto && !done.has(t.id) && date < today()){ // hoje ela ainda pode registrar as séries: espera o dia acabar
         const at = watchTime(date, t.hora);
-        S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: "Musculação", items: [], cardio: [], done: true, quick: true, watch, by: "relogio"};
+        S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: $t("Musculação"), items: [], cardio: [], done: true, quick: true, watch, by: "relogio"};
         markHabit(S.workouts[autoId]); done.add(t.id);
       }
       continue;
@@ -117,7 +117,7 @@ function watchImport(){
     else if (!auto){
       const at = watchTime(date, t.hora), c = {id: "hk" + t.id, type: CARDIO.some(x => x[0] === t.tipo) ? t.tipo : "outro", min: t.min};
       watchFill(c, t);
-      S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: c.type === "outro" ? t.nome || "Cardio" : cardioName(c), items: [], cardio: [c], done: true, by: "relogio"};
+      S.workouts[autoId] = {id: autoId, date, createdAt: at, updatedAt: at, finishedAt: at, name: c.type === "outro" ? t.nome || $t("Cardio") : cardioName(c), items: [], cardio: [c], done: true, by: "relogio"};
       markHabit(S.workouts[autoId]);
     }
     done.add(t.id);

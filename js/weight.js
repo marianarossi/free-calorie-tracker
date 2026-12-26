@@ -26,15 +26,15 @@ function weightTrend(list, days = 28, end){
 function forecastHTML(list){
   const goal = S.profile.goalKg; if (!goal || !list.length) return "";
   const tr = weightTrend(list);
-  if (!tr) return `<div class="fc">${icon("target")}<span>Registre o peso por pelo menos uma semana pra eu prever quando você chega na meta de <b>${fmt(goal, 1)} kg</b>.</span></div>`;
-  const diff = goal - tr.now, wk = tr.slope * 7, wkTxt = `${wk > 0 ? "+" : ""}${fmt(wk, 2)} kg/sem`;
-  if (Math.abs(diff) < 0.3) return `<div class="fc ok">${icon("check")}<span>Você está na meta! Tendência de <b>${fmt(tr.now, 1)} kg</b> (${wkTxt}).</span></div>`;
+  if (!tr) return $t`<div class="fc">${icon("target")}<span>Registre o peso por pelo menos uma semana pra eu prever quando você chega na meta de <b>${fmt(goal, 1)} kg</b>.</span></div>`;
+  const diff = goal - tr.now, wk = tr.slope * 7, wkTxt = $t`${wk > 0 ? "+" : ""}${fmt(wk, 2)} kg/sem`;
+  if (Math.abs(diff) < 0.3) return $t`<div class="fc ok">${icon("check")}<span>Você está na meta! Tendência de <b>${fmt(tr.now, 1)} kg</b> (${wkTxt}).</span></div>`;
   if (Math.abs(tr.slope) < 0.005 || Math.sign(tr.slope) !== Math.sign(diff))
-    return `<div class="fc warn">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) o peso ${Math.abs(tr.slope) < 0.005 ? "está estável" : "está indo pro lado oposto"} da meta de ${fmt(goal, 1)} kg.</span></div>`;
+    return $t`<div class="fc warn">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) o peso ${Math.abs(tr.slope) < 0.005 ? $t("está estável") : $t("está indo pro lado oposto")} da meta de ${fmt(goal, 1)} kg.</span></div>`;
   const days = Math.round(diff / tr.slope);
-  if (days > 730) return `<div class="fc">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) a meta de ${fmt(goal, 1)} kg fica pra daqui a mais de 2 anos.</span></div>`;
+  if (days > 730) return $t`<div class="fc">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) a meta de ${fmt(goal, 1)} kg fica pra daqui a mais de 2 anos.</span></div>`;
   const when = addDays(today(), days);
-  return `<div class="fc ok">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) você chega em <b>${fmt(goal, 1)} kg</b> por volta de <b>${fmtDay(when, {day: "numeric", month: "short", year: when.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</b> (≈ ${days < 14 ? days + " dias" : Math.round(days / 7) + " semanas"}).</span></div>`;
+  return $t`<div class="fc ok">${icon("target")}<span>No ritmo atual (<b>${wkTxt}</b>) você chega em <b>${fmt(goal, 1)} kg</b> por volta de <b>${fmtDay(when, {day: "numeric", month: "short", year: when.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</b> (≈ ${days < 14 ? days + $t(" dias") : Math.round(days / 7) + $t(" semanas")}).</span></div>`;
 }
 /** peso pelo ciclo: compara com o mesmo dia dos ciclos anteriores (a leitura mais justa com retenção de água) */
 function cycleWeightHTML(list){
@@ -46,12 +46,12 @@ function cycleWeightHTML(list){
   const rows = starts.reverse().slice(0, 3).map(s => { const d = addDays(s, nowDay - 1), w = near(d), a = avgAt(d); return {s, d, w, a}; }).filter(r => r.w || r.a);
   const startW = near(c.start, 2), avgNow = avgAt(now.date);
   const phase = cyclePhase(c);
-  let h = `<div class="card cyw"><div class="ch">${icon("drop")} Peso pelo ciclo <small>dia ${nowDay}${phase ? ` · ${phase}` : ""}</small></div>`;
+  let h = $t`<div class="card cyw"><div class="ch">${icon("drop")} Peso pelo ciclo <small>dia ${nowDay}${phase ? ` · ${$t(phase)}` : ""}</small></div>`;
   if (rows.length) h += rows.map(r => { const dd = now.kg - (r.w?.kg ?? r.a), da = avgNow && r.a ? avgNow - r.a : null;
-    return `<div class="cywr"><span>Dia ${nowDay} do ciclo de ${fmtDay(r.s)}</span><b>${r.w ? fmt(r.w.kg, 2) + " kg" : "—"}</b><em class="${dd < 0 ? "down" : dd > 0 ? "up" : ""}">${dd > 0 ? "+" : ""}${fmt(dd, 1)} kg${da != null ? ` · média ${da > 0 ? "+" : ""}${fmt(da, 1)}` : ""}</em></div>`; }).join("");
-  else h += `<div class="note" style="text-align:left">Quando o próximo ciclo começar, aqui aparece o peso no mesmo dia do ciclo anterior. É a comparação mais justa: tira o efeito da retenção de água.</div>`;
-  if (startW && startW.date !== now.date) h += `<div class="cywr"><span>Desde o início deste ciclo (${fmtDay(startW.date)})</span><b>${fmt(startW.kg, 2)} kg</b><em class="${now.kg < startW.kg ? "down" : "up"}">${now.kg > startW.kg ? "+" : ""}${fmt(now.kg - startW.kg, 1)} kg</em></div>`;
-  if (phase === "pré-menstrual" || phase === "menstruação") h += `<div class="note" style="text-align:left;margin-top:6px">Nesta fase o peso costuma subir 0,5–2 kg de água. Não corte calorias por causa disso.</div>`;
+    return $t`<div class="cywr"><span>Dia ${nowDay} do ciclo de ${fmtDay(r.s)}</span><b>${r.w ? fmt(r.w.kg, 2) + " kg" : "—"}</b><em class="${dd < 0 ? "down" : dd > 0 ? "up" : ""}">${dd > 0 ? "+" : ""}${fmt(dd, 1)} kg${da != null ? $t` · média ${da > 0 ? "+" : ""}${fmt(da, 1)}` : ""}</em></div>`; }).join("");
+  else h += $t`<div class="note" style="text-align:left">Quando o próximo ciclo começar, aqui aparece o peso no mesmo dia do ciclo anterior. É a comparação mais justa: tira o efeito da retenção de água.</div>`;
+  if (startW && startW.date !== now.date) h += $t`<div class="cywr"><span>Desde o início deste ciclo (${fmtDay(startW.date)})</span><b>${fmt(startW.kg, 2)} kg</b><em class="${now.kg < startW.kg ? "down" : "up"}">${now.kg > startW.kg ? "+" : ""}${fmt(now.kg - startW.kg, 1)} kg</em></div>`;
+  if (phase === "pré-menstrual" || phase === "menstruação") h += $t`<div class="note" style="text-align:left;margin-top:6px">Nesta fase o peso costuma subir 0,5–2 kg de água. Não corte calorias por causa disso.</div>`;
   return h + `</div>`;
 }
 function renderWeight(){
@@ -64,11 +64,11 @@ function renderWeight(){
   let prog = "";
   if (last && P.goalKg && first && Math.abs(first.kg - P.goalKg) > 0.1){
     const pc = clamp((first.kg - last.kg) / (first.kg - P.goalKg), 0, 1);
-    prog = `<div class="wprog"><div class="top2"><span>${fmt(first.kg, 1)} kg</span><span><b>${fmt(pc * 100, 0)}%</b> do caminho</span><span>meta ${fmt(P.goalKg, 1)} kg</span></div><div class="track"><div class="fill" style="width:${pc * 100}%"></div></div></div>`;
+    prog = $t`<div class="wprog"><div class="top2"><span>${fmt(first.kg, 1)} kg</span><span><b>${fmt(pc * 100, 0)}%</b> do caminho</span><span>meta ${fmt(P.goalKg, 1)} kg</span></div><div class="track"><div class="fill" style="width:${pc * 100}%"></div></div></div>`;
   }
-  $("#wstats").innerHTML = `<div class="wbig"><b>${last ? fmt(last.kg, last.kg * 10 % 1 ? 2 : 1) : "—"}</b><span>kg ${last ? `· ${relDay(last.date)}` : ""}</span></div>
+  $("#wstats").innerHTML = $t`<div class="wbig"><b>${last ? fmt(last.kg, last.kg * 10 % 1 ? 2 : 1) : "—"}</b><span>kg ${last ? `· ${relDay(last.date)}` : ""}</span></div>
     <div class="wdelta"><div><b class="${dcls(d7)}">${dtxt(d7)}</b><span>7 dias</span></div><div><b class="${dcls(d30)}">${dtxt(d30)}</b><span>30 dias</span></div>
-    ${last && P.heightCm ? `<div><b>${fmt(last.kg / (P.heightCm / 100) ** 2, 1)}</b><span>IMC</span></div>` : ""}</div>`;
+    ${last && P.heightCm ? $t`<div><b>${fmt(last.kg / (P.heightCm / 100) ** 2, 1)}</b><span>IMC</span></div>` : ""}</div>`;
   $("#wprog").innerHTML = prog;
   $("#wforecast").innerHTML = forecastHTML(list);
   $("#wcycle").innerHTML = cycleWeightHTML(list);
@@ -76,14 +76,14 @@ function renderWeight(){
   $("#wchart").innerHTML = chartSVG(list);
   $("#wlist").innerHTML = list.length
     ? [...list].reverse().map((w, i, arr) => { const prev = arr[i + 1]; const dd = prev ? w.kg - prev.kg : null;
-        return `<div class="wrow" data-wd="${w.date}"><div><b>${fmt(w.kg, 2)} kg</b> ${dd != null ? `<small class="${dcls(dd)}">${dtxt(dd)}</small>` : ""}${w.jejum === false || w.nota ? `<small class="wnote">${esc([w.jejum === false ? "sem jejum" : "", w.nota || ""].filter(Boolean).join(" · "))}</small>` : ""}</div><small>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short", year: w.date.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</small></div>`; }).join("")
-    : `<div class="empty">Nenhum peso registrado ainda.</div>`;
+        return `<div class="wrow" data-wd="${w.date}"><div><b>${fmt(w.kg, 2)} kg</b> ${dd != null ? `<small class="${dcls(dd)}">${dtxt(dd)}</small>` : ""}${w.jejum === false || w.nota ? `<small class="wnote">${esc([w.jejum === false ? $t("sem jejum") : "", w.nota || ""].filter(Boolean).join(" · "))}</small>` : ""}</div><small>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short", year: w.date.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</small></div>`; }).join("")
+    : $t`<div class="empty">Nenhum peso registrado ainda.</div>`;
 }
 function chartSVG(all){
   const W = 340, H = 190, L = 34, R = 10, T = 12, B = 24;
   let list = all;
   if (wRange) list = all.filter(w => w.date >= addDays(today(), -wRange));
-  if (list.length < 2) return `<div class="empty">${all.length < 2 ? "Registre pelo menos 2 pesos pra ver o gráfico." : "Poucos registros nesse período."}</div>`;
+  if (list.length < 2) return `<div class="empty">${all.length < 2 ? $t("Registre pelo menos 2 pesos pra ver o gráfico.") : $t("Poucos registros nesse período.")}</div>`;
   const avg = movingAvg(all).filter(a => list.some(w => w.date === a.date));
   const t0 = +parseYmd(list[0].date), t1 = Math.max(+parseYmd(list[list.length - 1].date), t0 + 864e5);
   const vals = list.map(w => w.kg);
@@ -96,15 +96,15 @@ function chartSVG(all){
   let grid = "";
   for (let k = Math.ceil(lo / step) * step; k <= hi; k += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(k) + 3}" text-anchor="end">${fmt(k, step < 1 ? 1 : 0)}</text>`;
   const xl = `<text x="${L}" y="${H - 6}">${fmtDay(list[0].date)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${fmtDay(list[list.length - 1].date)}</text>`;
-  const gl = goal && goal >= lo && goal <= hi ? `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--accent)" stroke-dasharray="4 4"/><text x="${W - R}" y="${y(goal) - 4}" text-anchor="end" style="fill:var(--accent)">meta</text>` : "";
+  const gl = goal && goal >= lo && goal <= hi ? $t`<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--accent)" stroke-dasharray="4 4"/><text x="${W - R}" y="${y(goal) - 4}" text-anchor="end" style="fill:var(--accent)">meta</text>` : "";
   const xd = d => clamp(x(d), L, W - R), lastD = list[list.length - 1].date;
   const bands = S.periods.filter(p => periodEnd(p) >= list[0].date && p.start <= lastD)
     .map(p => { const a = xd(p.start < list[0].date ? list[0].date : p.start), b = xd(addDays(periodEnd(p) > lastD ? lastD : periodEnd(p), 1)); return `<rect x="${a}" y="${T}" width="${Math.max(3, b - a)}" height="${H - T - B}" fill="var(--per)" opacity=".13" rx="3"/>`; }).join("");
-  const pts = list.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.8" fill="var(--card)" stroke="${w.jejum === false ? "var(--muted)" : "var(--prot)"}" stroke-width="1.6"${w.jejum === false ? ' stroke-dasharray="2 1.5"' : ""}><title>${fmtDay(w.date)}: ${fmt(w.kg, 2)} kg${w.jejum === false ? " (sem jejum)" : ""}</title></circle>`).join("");
+  const pts = list.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.8" fill="var(--card)" stroke="${w.jejum === false ? "var(--muted)" : "var(--prot)"}" stroke-width="1.6"${w.jejum === false ? ' stroke-dasharray="2 1.5"' : ""}><title>${fmtDay(w.date)}: ${fmt(w.kg, 2)} kg${w.jejum === false ? $t(" (sem jejum)") : ""}</title></circle>`).join("");
   const lp = avg.map(a => `${x(a.date)},${y(a.kg)}`);
   const area = `<polygon fill="url(#wgrad)" points="${x(avg[0].date)},${H - B} ${lp.join(" ")} ${x(avg[avg.length - 1].date)},${H - B}"/>`;
   const line = `<polyline fill="none" stroke="var(--prot)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${lp.join(" ")}"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso"><defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--prot)" stop-opacity=".22"/><stop offset="1" stop-color="var(--prot)" stop-opacity="0"/></linearGradient></defs>${bands}${grid}${area}${gl}${line}${pts}${xl}</svg><div class="note" style="margin:4px 0 0">Pontos = pesagens · linha = média de 7 dias${bands ? ` · <span class="perleg"></span> menstruação` : ""}</div>`;
+  return $t`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso"><defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--prot)" stop-opacity=".22"/><stop offset="1" stop-color="var(--prot)" stop-opacity="0"/></linearGradient></defs>${bands}${grid}${area}${gl}${line}${pts}${xl}</svg><div class="note" style="margin:4px 0 0">Pontos = pesagens · linha = média de 7 dias${bands ? $t` · <span class="perleg"></span> menstruação` : ""}</div>`;
 }
 $("#wRange").onclick = e => { const r = e.target.closest("[data-r]"); if (r){ wRange = +r.dataset.r; renderWeight(); } };
 $("#addWeightBtn").onclick = () => weightSheet();
@@ -122,7 +122,7 @@ function weightSheet(date){
   const existing = date ? S.weights.find(w => w.date === date) : null;
   const last = weightsSorted().pop();
   let fasting = existing ? existing.jejum !== false : new Date().getHours() < 12;
-  openSheet(`<h2>${existing ? "Editar peso" : "Registrar peso"}</h2><div class="sub">De manhã, em jejum, depois do banheiro e antes do banho, sempre no mesmo lugar do chão.</div>
+  openSheet($t`<h2>${existing ? $t("Editar peso") : $t("Registrar peso")}</h2><div class="sub">De manhã, em jejum, depois do banheiro e antes do banho, sempre no mesmo lugar do chão.</div>
     <div class="grams"><button class="round" id="wM" aria-label="Menos 0,05">${icon("minus")}</button><input type="text" inputmode="decimal" id="wIn" value="${existing ? inVal(existing.kg) : last ? inVal(last.kg) : ""}" placeholder="0,00"><span class="u">kg</span><button class="round" id="wP" aria-label="Mais 0,05">${icon("plus")}</button></div>
     <div class="quick" id="wFast"><button data-f="1" class="${fasting ? "on" : ""}">Em jejum</button><button data-f="0" class="${fasting ? "" : "on"}">Não foi em jejum</button></div>
     <label class="f">Pesou mais de uma vez? (opcional)</label><input type="text" inputmode="decimal" id="wReads" value="${esc((existing?.leituras || []).map(inVal).join("  "))}" placeholder="ex.: 99,5  99,85  99,85">
@@ -130,13 +130,13 @@ function weightSheet(date){
     <label class="f">Nota (opcional)</label><input type="text" id="wNote" maxlength="120" value="${esc(existing?.nota || "")}" placeholder="ex.: depois do banho, cabelo molhado">
     <label class="f">Data</label><input type="date" id="wDate" value="${date || today()}" max="${today()}">
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="wSave">Salvar</button></div>
-    ${existing ? `<div class="row"><button class="btn sec warn-t" id="wDel">${icon("trash")} Apagar registro</button></div>` : ""}`);
+    ${existing ? $t`<div class="row"><button class="btn sec warn-t" id="wDel">${icon("trash")} Apagar registro</button></div>` : ""}`);
   setTimeout(() => { const i = $("#wIn"); i?.focus(); i?.select(); }, 60);
   const nudge = d => { const v = num($("#wIn").value) || 0; $("#wIn").value = inVal(r2(v + d)); };
   $("#wM").onclick = () => nudge(-0.05); $("#wP").onclick = () => nudge(0.05);
   $("#wFast").onclick = e => { const b = e.target.closest("[data-f]"); if (!b) return; fasting = b.dataset.f === "1"; $("#wFast").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   const reads = () => String($("#wReads").value).trim().split(/\s+|;|\/|\s*,\s+/).map(num).filter(v => v > 20 && v < 400);
-  $("#wReads").oninput = () => { const r = reads(); if (r.length > 1){ const k = pickReading(r); $("#wIn").value = inVal(r2(k)); $("#wReadsNote").textContent = `${r.length} pesadas → fica ${fmt(k, 2)} kg`; } };
+  $("#wReads").oninput = () => { const r = reads(); if (r.length > 1){ const k = pickReading(r); $("#wIn").value = inVal(r2(k)); $("#wReadsNote").textContent = $t`${r.length} pesadas → fica ${fmt(k, 2)} kg`; } };
   $("#wSave").onclick = () => {
     const kg = num($("#wIn").value), d = $("#wDate").value || today();
     if (!kg || kg < 20 || kg > 400){ $("#wIn").focus(); return; }
@@ -146,11 +146,11 @@ function weightSheet(date){
     if (note) w.nota = note.slice(0, 120);
     S.weights = S.weights.filter(x => x.date !== d && (!existing || x.date !== existing.date));
     S.weights.push(w);
-    save(); buzz(); closeSheet(); renderAll(); toast("Peso salvo");
+    save(); buzz(); closeSheet(); renderAll(); toast($t("Peso salvo"));
   };
   if (existing) $("#wDel").onclick = () => {
     const old = existing;
     S.weights = S.weights.filter(w => w.date !== date); save(); closeSheet(); renderAll();
-    toast("Registro apagado", {label: "Desfazer", fn: () => { S.weights.push(old); save(); renderAll(); }});
+    toast($t("Registro apagado"), {label: $t("Desfazer"), fn: () => { S.weights.push(old); save(); renderAll(); }});
   };
 }

@@ -5,7 +5,7 @@
 //   famílias: exercícios da mesma família são alternativas uns dos outros (separe várias com |)
 //   peso: como se anota a carga: lado (kg por lado), halter (kg por halter), total (kg na máquina/polia/barra),
 //         placa (número da placa ou nível), corpo (peso do corpo; kg = carga extra)
-//   opções: pt = nome em português (só pra busca), c = composto (descanso maior), u = unilateral (reps por lado), t = em segundos, aviso = cuidado ao fazer
+//   opções: pt = nome em português (com o app todo em português, e pra busca), c = composto (descanso maior), u = unilateral (reps por lado), t = em segundos, aviso = cuidado ao fazer
 window.EXERCISES = [
   // peito
   ["supino-reto-maquina",      "Machine chest press",                       "peito", "supino-reto",      "lado",   {pt: "Supino reto na máquina", c: 1}],

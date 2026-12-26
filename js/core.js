@@ -8,17 +8,17 @@
 
 /* ---------- nutrientes ---------- */
 const NUTS = [
-  {k:"kcal", n:"Energia",              u:"kcal", c:"--kcal", goal:2000, dec:0},
-  {k:"prot", n:"Proteínas",            u:"g",    c:"--prot", goal:50,   dec:1},
-  {k:"carb", n:"Carboidratos",         u:"g",    c:"--carb", goal:260,  dec:1},
-  {k:"acuc", n:"dos quais açúcares",   u:"g",    c:"--carb", goal:90,   dec:1, sub:true, limit:true},
-  {k:"gord", n:"Gorduras",             u:"g",    c:"--gord", goal:70,   dec:1, limit:true},
-  {k:"sat",  n:"das quais saturadas",  u:"g",    c:"--gord", goal:20,   dec:1, sub:true, limit:true},
-  {k:"fibra",n:"Fibras",               u:"g",    c:"--fib",  goal:25,   dec:1},
-  {k:"sal",  n:"Sal",                  u:"g",    c:"--sal",  goal:6,    dec:2, limit:true},
+  {k:"kcal", n:$t("Energia"),              u:"kcal", c:"--kcal", goal:2000, dec:0},
+  {k:"prot", n:$t("Proteínas"),            u:"g",    c:"--prot", goal:50,   dec:1},
+  {k:"carb", n:$t("Carboidratos"),         u:"g",    c:"--carb", goal:260,  dec:1},
+  {k:"acuc", n:$t("dos quais açúcares"),   u:"g",    c:"--carb", goal:90,   dec:1, sub:true, limit:true},
+  {k:"gord", n:$t("Gorduras"),             u:"g",    c:"--gord", goal:70,   dec:1, limit:true},
+  {k:"sat",  n:$t("das quais saturadas"),  u:"g",    c:"--gord", goal:20,   dec:1, sub:true, limit:true},
+  {k:"fibra",n:$t("Fibras"),               u:"g",    c:"--fib",  goal:25,   dec:1},
+  {k:"sal",  n:$t("Sal"),                  u:"g",    c:"--sal",  goal:6,    dec:2, limit:true},
 ];
 const DEFAULT_GOALS = Object.fromEntries(NUTS.map(n => [n.k, n.goal]));
-const MEALS = ["Café da manhã", "Almoço", "Lanche", "Jantar", "Outros"];
+const MEALS = [$t("Café da manhã"), $t("Almoço"), $t("Lanche"), $t("Jantar"), $t("Outros")];
 const MEAL_ICONS = ["sun", "bowl", "apple", "moon", "cookie"];
 const MEAL_COLORS = ["--carb", "--accent", "--gord", "--prot", "--fib"];
 const KCAL_PER_KG = 7700;
@@ -31,7 +31,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = v => { if (v == null || v === "") return null; const x = typeof v === "string" ? parseFloat(v.replace(",", ".")) : +v; return Number.isFinite(x) ? x : null; };
-const fmt = (v, d = 1) => v == null || !Number.isFinite(v) ? "—" : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("pt-PT", {maximumFractionDigits: d});
+const fmt = (v, d = 1) => v == null || !Number.isFinite(v) ? "—" : (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(EN ? LOCALE : "pt-PT", {maximumFractionDigits: d});
 const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -42,7 +42,7 @@ const daysBetween = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const icon = (n, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const fmtDay = (s, o = {day: "numeric", month: "short"}) => parseYmd(s).toLocaleDateString("pt-BR", o).replace(/\./g, "");
+const fmtDay = (s, o = {day: "numeric", month: "short"}) => parseYmd(s).toLocaleDateString(LOCALE, o).replace(/\./g, "");
 
 function scaleNuts(per100, g){ const o = {}; for (const n of NUTS){ const v = num(per100?.[n.k]); o[n.k] = v == null ? null : v * g / 100; } return o; }
 function totals(list){ const t = Object.fromEntries(NUTS.map(n => [n.k, 0])); for (const e of list) for (const n of NUTS){ const v = num(e.n?.[n.k]); if (v != null) t[n.k] += v; } return t; }
@@ -238,7 +238,7 @@ function save(){
   refreshFromStorage("local"); // o que esta aba acabou de fazer ganha
   if (before){ const now = itemKeys(S); markDeleted([...itemKeys(before)].filter(k => !now.has(k))); } // apagado aqui ou em outra aba: de propósito
   try { writeLocal(); }
-  catch { toast("Não consegui salvar (armazenamento cheio?). Exporte um backup nos ajustes."); }
+  catch { toast($t("Não consegui salvar (armazenamento cheio?). Exporte um backup nos ajustes.")); }
   if (typeof syncSoon === "function") syncSoon();
 }
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -265,10 +265,10 @@ function streaks(dates){
   for (const s of [...dates].sort()){ run = prev && daysBetween(prev, s) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = s; }
   return {cur, best};
 }
-const TRAIN_TYPES = [["musc", "Musculação", "dumbbell"], ["cardio", "Cardio", "run"], ["esporte", "Esporte", "ball"], ["outro", "Outro", "bolt"]];
+const TRAIN_TYPES = [["musc", $t("Musculação"), "dumbbell"], ["cardio", $t("Cardio"), "run"], ["esporte", $t("Esporte"), "ball"], ["outro", $t("Outro"), "bolt"]];
 /** grupos musculares da musculação: S.train[d] = {type: "musc", muscles: ["peito", "triceps"]} */
-const MUSCLES = [["peito", "Peito"], ["costas", "Costas"], ["ombro", "Ombros"], ["biceps", "Bíceps"], ["triceps", "Tríceps"], ["quadriceps", "Quadríceps"],
-  ["posterior", "Posterior de coxa"], ["gluteo", "Glúteos"], ["adutor", "Adutores"], ["panturrilha", "Panturrilha"], ["abdomen", "Abdômen"], ["corpo", "Corpo todo"]];
+const MUSCLES = [["peito", $t("Peito")], ["costas", $t("Costas")], ["ombro", $t("Ombros")], ["biceps", $t("Bíceps")], ["triceps", $t("Tríceps")], ["quadriceps", $t("Quadríceps")],
+  ["posterior", $t("Posterior de coxa")], ["gluteo", $t("Glúteos")], ["adutor", $t("Adutores")], ["panturrilha", $t("Panturrilha")], ["abdomen", $t("Abdômen")], ["corpo", $t("Corpo todo")]];
 const muscleNames = tr => (Array.isArray(tr?.muscles) ? tr.muscles : []).map(m => MUSCLES.find(x => x[0] === m)?.[1]).filter(Boolean);
 /** último dia (até 'before', sem contar ele) em que cada músculo foi treinado */
 function muscleLast(before = "9999-12-31"){
@@ -317,13 +317,13 @@ function predictedPeriod(d){
 
 /* ---------- cru × cozido: rendimento = peso cozido ÷ peso cru ---------- */
 const YIELDS = [
-  [2.8, "Arroz", /\barroz\b/],
-  [2.3, "Massa", /\b(massa|esparguete|spaghetti|macarr|penne|fusilli|talharim|lasanha|cuscuz|couscous|noodle)/],
-  [2.5, "Feijão, grão, lentilha (secos)", /\b(feij|grao|grão|lentilha|ervilha seca|gr[aã]o-de-bico)/],
-  [2.6, "Quinoa, bulgur", /\b(quinoa|quinua|bulgur|trigo)/],
-  [0.75, "Carne vermelha ou moída", /\b(carne|bovin|vaca|novilho|porco|su[ií]n|picad|mo[ií]d|hamb[uú]rguer|burger|almôndega|almondega|lombo|bife)/],
-  [0.7, "Frango ou peru", /\b(frango|galinha|peru|chicken|turkey|aves?)\b/],
-  [0.8, "Peixe", /\b(peixe|salm[aã]o|bacalhau|pescada|atum fresco|dourada|robalo|tilápia|tilapia|merluza)/],
+  [2.8, $t("Arroz"), /\barroz\b/],
+  [2.3, $t("Massa"), /\b(massa|esparguete|spaghetti|macarr|penne|fusilli|talharim|lasanha|cuscuz|couscous|noodle)/],
+  [2.5, $t("Feijão, grão, lentilha (secos)"), /\b(feij|grao|grão|lentilha|ervilha seca|gr[aã]o-de-bico)/],
+  [2.6, $t("Quinoa, bulgur"), /\b(quinoa|quinua|bulgur|trigo)/],
+  [0.75, $t("Carne vermelha ou moída"), /\b(carne|bovin|vaca|novilho|porco|su[ií]n|picad|mo[ií]d|hamb[uú]rguer|burger|almôndega|almondega|lombo|bife)/],
+  [0.7, $t("Frango ou peru"), /\b(frango|galinha|peru|chicken|turkey|aves?)\b/],
+  [0.8, $t("Peixe"), /\b(peixe|salm[aã]o|bacalhau|pescada|atum fresco|dourada|robalo|tilápia|tilapia|merluza)/],
 ];
 function guessYield(name){
   const n = norm(name);
@@ -334,9 +334,9 @@ const productYield = p => !p || p.cooked === 0 ? null : num(p.cooked) || (!p.gen
 
 /* ---------- produtos ---------- */
 const GENERICS = (window.GENERIC_FOODS || []).map((r, i) => ({
-  id: "gen-" + i, name: r[0], generic: true, unit: "g",
+  id: "gen-" + i, name: $t(r[0]), pt: r[0], generic: true, unit: "g",
   per100: {kcal:r[1], prot:r[2], carb:r[3], acuc:r[4], gord:r[5], sat:r[6], fibra:r[7], sal:r[8]},
-  units: r[9] || [], ...(r[10]?.est ? {est: true} : {}),
+  units: (r[9] || []).map(([l, g]) => [$t(l), g]), ...(r[10]?.est ? {est: true} : {}),
 }));
 function getProduct(id){ return S.products[id] || GENERICS.find(g => g.id === id) || null; }
 const entryName = p => p.brand && !p.name.includes(p.brand) ? `${p.name} · ${p.brand}` : p.name;
@@ -356,7 +356,7 @@ function thumb(p, fallback = "🍽️"){
 function badges(p){
   let h = "";
   if (p?.nutriscore) h += `<span class="ns ns-${p.nutriscore}" title="Nutri-Score ${p.nutriscore.toUpperCase()}">${p.nutriscore.toUpperCase()}</span>`;
-  if (p?.nova) h += `<span class="nova nova-${p.nova}" title="NOVA ${p.nova}: ${["", "in natura / minimamente processado", "ingrediente culinário", "processado", "ultraprocessado"][p.nova]}">NOVA ${p.nova}</span>`;
+  if (p?.nova) h += `<span class="nova nova-${p.nova}" title="NOVA ${p.nova}: ${["", $t("in natura / minimamente processado"), $t("ingrediente culinário"), $t("processado"), $t("ultraprocessado")][p.nova]}">NOVA ${p.nova}</span>`;
   return h;
 }
 
@@ -377,7 +377,7 @@ function fromOFF(p){
   const brand = (p.brands || "").split(",")[0].trim();
   const unit = /^(ml|cl|l)$/i.test(p.product_quantity_unit || "") || /\d\s*(ml|cl|l)\b/i.test(p.quantity || "") ? "ml" : "g";
   return {
-    name: name || brand || "Produto " + p.code, brand, code: p.code, unit,
+    name: name || brand || $t("Produto ") + p.code, brand, code: p.code, unit,
     per100, portion: num(p.serving_quantity), servingLabel: p.serving_size || null,
     image: p.image_front_small_url || null, source: "off",
     nutriscore: /^[a-e]$/.test(p.nutriscore_grade || "") ? p.nutriscore_grade : null,
@@ -446,7 +446,7 @@ $("#veil").addEventListener("click", e => { if (e.target.id === "veil" || e.targ
 })();
 /** menu de ações: items = [{icon, label, sub?, fn, danger?}] */
 function actionSheet(title, items, sub){
-  openSheet(`<h2>${esc(title)}</h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}<div class="actions">${items.map((it, i) =>
+  openSheet($t`<h2>${esc(title)}</h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}<div class="actions">${items.map((it, i) =>
     `<button class="act${it.danger ? " danger" : ""}" data-act="${i}">${icon(it.icon)}<span><b>${esc(it.label)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span></button>`).join("")}</div>
     <div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
   $("#sheet").onclick = e => { const b = e.target.closest("[data-act]"); if (b) items[+b.dataset.act].fn(); };

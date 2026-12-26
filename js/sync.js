@@ -57,41 +57,41 @@ async function ghFetch(c, url, opts = {}, accept = "application/vnd.github+json"
   try {
     return await fetch(url, {...opts, cache: "no-store", signal: ac.signal,
       headers: {Accept: accept, Authorization: "Bearer " + c.token, "X-GitHub-Api-Version": "2022-11-28", ...(opts.body ? {"Content-Type": "application/json"} : {})}});
-  } catch (e){ throw new SyncError(e.name === "AbortError" ? "o GitHub demorou demais pra responder" : "sem conexão com o GitHub"); }
+  } catch (e){ throw new SyncError(e.name === "AbortError" ? $t("o GitHub demorou demais pra responder") : $t("sem conexão com o GitHub")); }
   finally { clearTimeout(t); }
 }
 function ghError(r, what){
-  if (r.status === 401) return new SyncError("token inválido ou expirado");
-  if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") return new SyncError("limite de uso da API do GitHub, tenta daqui a pouco");
-  if (r.status === 403) return new SyncError("o token não tem permissão de escrita (Contents: Read and write)");
-  if (r.status === 404) return new SyncError("repositório não encontrado, ou o token não tem acesso a ele");
-  return new SyncError(`erro ${r.status} ao ${what}`);
+  if (r.status === 401) return new SyncError($t("token inválido ou expirado"));
+  if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") return new SyncError($t("limite de uso da API do GitHub, tenta daqui a pouco"));
+  if (r.status === 403) return new SyncError($t("o token não tem permissão de escrita (Contents: Read and write)"));
+  if (r.status === 404) return new SyncError($t("repositório não encontrado, ou o token não tem acesso a ele"));
+  return new SyncError($t`erro ${r.status} ao ${what}`);
 }
 const contentsURL = c => `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${c.path.split("/").map(encodeURIComponent).join("/")}`;
 async function ghGet(c){
   const r = await ghFetch(c, contentsURL(c));
   if (r.status === 404){
     const repo = await ghFetch(c, `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`);
-    if (!repo.ok) throw ghError(repo, "abrir o repositório");
+    if (!repo.ok) throw ghError(repo, $t("abrir o repositório"));
     return {doc: null, sha: null};
   }
-  if (!r.ok) throw ghError(r, "ler os dados");
+  if (!r.ok) throw ghError(r, $t("ler os dados"));
   const meta = await r.json();
   let text;
   if (meta.encoding === "base64" && meta.content) text = b64dec(meta.content);
   else { // arquivo grande (> 1 MB): a API não manda o conteúdo junto
     const raw = await ghFetch(c, contentsURL(c), {}, "application/vnd.github.raw+json");
-    if (!raw.ok) throw ghError(raw, "ler os dados");
+    if (!raw.ok) throw ghError(raw, $t("ler os dados"));
     text = await raw.text();
   }
   let doc;
-  try { doc = JSON.parse(text); } catch { throw new SyncError(`o arquivo ${c.path} no GitHub não é um JSON válido (alguém editou à mão?)`); }
+  try { doc = JSON.parse(text); } catch { throw new SyncError($t`o arquivo ${c.path} no GitHub não é um JSON válido (alguém editou à mão?)`); }
   return {doc, sha: meta.sha};
 }
 async function ghPut(c, text, sha, message){
   const r = await ghFetch(c, contentsURL(c), {method: "PUT", body: JSON.stringify({message, content: b64enc(text), ...(sha ? {sha} : {})})});
   if (r.status === 409 || r.status === 422 && sha) return {conflict: true};
-  if (!r.ok) throw ghError(r, "salvar os dados");
+  if (!r.ok) throw ghError(r, $t("salvar os dados"));
   return {sha: (await r.json()).content?.sha};
 }
 
@@ -121,22 +121,22 @@ function findItem(R, k){
 }
 function describeItem(R, k){
   const {list, item, id} = findItem(R, k); if (!item) return k;
-  if (list === "entries") return `${fmtDay(item.date)} · ${item.name}${item.planned ? " (planejado)" : ""}`;
-  if (list === "products") return `Produto: ${item.name || id}`;
-  if (list === "weights") return `Peso ${fmtDay(item.date)}: ${fmt(item.kg, 1)} kg`;
-  if (list === "periods") return `Menstruação de ${fmtDay(item.start)}`;
-  if (list === "workouts") return `Treino ${fmtDay(item.date)}: ${item.name || "musculação"}`;
-  if (list === "routines") return `Plano de treino: ${item.name || id}`;
-  if (list === "exercises") return `Exercício: ${item.name || id}`;
-  if (list === "days") return `Anotações de ${fmtDay(id)}`;
-  if (list === "tips") return `Dica: ${item.title || item.text.slice(0, 40)}`;
-  return `Combo: ${item.name}`;
+  if (list === "entries") return `${fmtDay(item.date)} · ${item.name}${item.planned ? $t(" (planejado)") : ""}`;
+  if (list === "products") return $t`Produto: ${item.name || id}`;
+  if (list === "weights") return $t`Peso ${fmtDay(item.date)}: ${fmt(item.kg, 1)} kg`;
+  if (list === "periods") return $t`Menstruação de ${fmtDay(item.start)}`;
+  if (list === "workouts") return $t`Treino ${fmtDay(item.date)}: ${item.name || $t("musculação")}`;
+  if (list === "routines") return $t`Plano de treino: ${item.name || id}`;
+  if (list === "exercises") return $t`Exercício: ${item.name || id}`;
+  if (list === "days") return $t`Anotações de ${fmtDay(id)}`;
+  if (list === "tips") return $t`Dica: ${item.title || item.text.slice(0, 40)}`;
+  return $t`Combo: ${item.name}`;
 }
 function blockedSheet(){
   const b = syncBlocked; if (!b) return;
-  openSheet(`<h2>Sincronização parada</h2>
+  openSheet($t`<h2>Sincronização parada</h2>
     <div class="warnbox">Esta tela ia apagar <b>${b.gone.length} itens</b> do GitHub que você não apagou aqui. Isso costuma ser uma aba ou um aparelho com dados antigos.</div>
-    <div class="card flat">${b.gone.slice(0, 30).map(k => `<div class="ing"><div class="nm"><div>${esc(describeItem(b.R, k))}</div></div></div>`).join("")}${b.gone.length > 30 ? `<div class="note">e mais ${b.gone.length - 30}…</div>` : ""}</div>
+    <div class="card flat">${b.gone.slice(0, 30).map(k => `<div class="ing"><div class="nm"><div>${esc(describeItem(b.R, k))}</div></div></div>`).join("")}${b.gone.length > 30 ? $t`<div class="note">e mais ${b.gone.length - 30}…</div>` : ""}</div>
     <div class="row"><button class="btn sec warn-t" id="sbDel">Apagar mesmo</button><button class="btn" id="sbKeep">Manter tudo</button></div>
     <div class="note">“Manter tudo” traz esses itens de volta do GitHub para cá. Nada é apagado.</div>`);
   $("#sbKeep").onclick = () => {
@@ -155,7 +155,7 @@ async function syncNow({manual = false} = {}){
   if (!syncReady()) return false;
   if (syncBusy){ syncAgain = true; return false; }
   if (syncBlocked && !manual) return false; // esperando a pessoa decidir
-  if (!navigator.onLine){ setSyncState("offline"); if (manual) toast("Sem internet. Sincronizo quando voltar."); return false; }
+  if (!navigator.onLine){ setSyncState("offline"); if (manual) toast($t("Sem internet. Sincronizo quando voltar.")); return false; }
   syncBusy = true; setSyncState("busy");
   let ok = false;
   try {
@@ -187,9 +187,9 @@ async function syncRun(manual){
         if (gone.length && tooMany(R, gone)){
           const first = !syncBlocked;
           syncBlocked = {R, gone};
-          setSyncCfg({...syncCfg(), lastError: `parada: ia apagar ${gone.length} itens do GitHub`});
+          setSyncCfg({...syncCfg(), lastError: $t`parada: ia apagar ${gone.length} itens do GitHub`});
           if (!sheetOpen || manual) blockedSheet();
-          else if (first) toast(`Sincronização parada: ia apagar ${gone.length} itens`, {label: "Ver", fn: blockedSheet});
+          else if (first) toast($t`Sincronização parada: ia apagar ${gone.length} itens`, {label: $t("Ver"), fn: blockedSheet});
           return false;
         }
       }
@@ -209,45 +209,45 @@ async function syncRun(manual){
       const setsOf = doc => new Set(Object.values(doc?.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done).map(x => w.id + it.ex + setKey(x)))));
       const knownSets = new Set([...setsOf(L0), ...setsOf(base)]);
       const newSets = R && base ? Object.values(M.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done && x.by === "claude" && !knownSets.has(w.id + it.ex + setKey(x))).map(() => exName(it)))) : [];
-      if (newSets.length && !manual) toast(newSets.length === 1 ? `Série de ${newSets[0]} chegou do Claude` : `${newSets.length} séries chegaram do Claude`, tab !== "train" ? {label: "Ver", fn: () => setTab("train")} : null);
+      if (newSets.length && !manual) toast(newSets.length === 1 ? $t`Série de ${newSets[0]} chegou do Claude` : $t`${newSets.length} séries chegaram do Claude`, tab !== "train" ? {label: $t("Ver"), fn: () => setTab("train")} : null);
       if (arrived.length && base){ // na 1ª sincronização de um aparelho tudo é "novo": não avisa
         for (const e of arrived) freshIds.add(e.id);
         const byClaude = arrived.every(e => e.by === "claude"), n = arrived.length;
-        if (!manual) toast(`${n} ${n === 1 ? "item chegou" : "itens chegaram"}${byClaude ? " do Claude" : " de outro aparelho"}`, arrived[0].date !== curDate ? {label: "Ver", fn: () => { setTab("diary"); setDate(arrived[0].date); }} : null);
+        if (!manual) toast(`${n} ${n === 1 ? $t("item chegou") : $t("itens chegaram")} ${byClaude ? $t("do Claude") : $t("de outro aparelho")}`, arrived[0].date !== curDate ? {label: $t("Ver"), fn: () => { setTab("diary"); setDate(arrived[0].date); }} : null);
       }
       setSyncCfg({...syncCfg(), sha, lastSync: Date.now(), lastError: null});
       ok = true;
       if (changed && typeof renderAll === "function") renderAll();
-      if (manual) toast(changed ? "Sincronizado · dados novos chegaram" : "Tudo sincronizado");
+      if (manual) toast(changed ? $t("Sincronizado · dados novos chegaram") : $t("Tudo sincronizado"));
     }
-    if (!ok) throw new SyncError("muitas alterações ao mesmo tempo, tenta de novo");
+    if (!ok) throw new SyncError($t("muitas alterações ao mesmo tempo, tenta de novo"));
   } catch (e){
-    const msg = e instanceof SyncError ? e.message : "erro inesperado (" + (e.message || e) + ")";
+    const msg = e instanceof SyncError ? e.message : $t`erro inesperado (${e.message || e})`;
     const had = syncCfg()?.lastError;
     setSyncCfg({...syncCfg(), lastError: msg});
-    if (manual || !had) toast("Sincronização falhou: " + msg);
+    if (manual || !had) toast($t`Sincronização falhou: ${msg}`);
   }
   return ok;
 }
 
 function ago(t){
   const m = Math.round((Date.now() - t) / 6e4);
-  return m < 1 ? "agora mesmo" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`;
+  return m < 1 ? $t("agora mesmo") : m < 60 ? $t`há ${m} min` : m < 1440 ? $t`há ${Math.round(m / 60)} h` : $t`há ${Math.round(m / 1440)} d`;
 }
 function syncStatusHTML(){
   const c = syncCfg();
-  if (!syncReady()) return "Desligada. Os dados ficam só neste aparelho.";
-  if (syncState === "busy") return "Sincronizando…";
-  if (syncBlocked) return `<span class="warn-t">Parada: ia apagar ${syncBlocked.gone.length} itens do GitHub. Toque em Sincronizar agora pra ver.</span>`;
-  if (c.lastError) return `<span class="warn-t">Falhou: ${esc(c.lastError)}</span>`;
-  if (syncState === "offline") return "Sem internet. Sincronizo quando voltar.";
-  return c.lastSync ? `Sincronizado ${ago(c.lastSync)} com <b>${esc(c.owner)}/${esc(c.repo)}</b>` : "Conectado, ainda não sincronizou.";
+  if (!syncReady()) return $t("Desligada. Os dados ficam só neste aparelho.");
+  if (syncState === "busy") return $t("Sincronizando…");
+  if (syncBlocked) return $t`<span class="warn-t">Parada: ia apagar ${syncBlocked.gone.length} itens do GitHub. Toque em Sincronizar agora pra ver.</span>`;
+  if (c.lastError) return $t`<span class="warn-t">Falhou: ${esc(c.lastError)}</span>`;
+  if (syncState === "offline") return $t("Sem internet. Sincronizo quando voltar.");
+  return c.lastSync ? $t`Sincronizado ${ago(c.lastSync)} com <b>${esc(c.owner)}/${esc(c.repo)}</b>` : $t("Conectado, ainda não sincronizou.");
 }
 
 /* ---------- folha de configuração ---------- */
 function syncSheet(){
   const c = syncCfg() || {path: "data.json"};
-  openSheet(`<h2>Sincronizar com o GitHub</h2>
+  openSheet($t`<h2>Sincronizar com o GitHub</h2>
     <div class="sub">Guarda seus dados num arquivo de um repositório <b>privado</b> seu. Assim o app no celular e no computador mostram a mesma coisa, e o Claude consegue lançar refeições por você editando esse arquivo.</div>
     <details class="howto"><summary>Como configurar (5 min, uma vez só)</summary><ol>
       <li>Crie um repositório <b>privado</b> no GitHub, ex: <code>meu-dia-dados</code> (<a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>).</li>
@@ -258,12 +258,12 @@ function syncSheet(){
     <label class="f">Arquivo</label><input id="syPath" type="text" autocapitalize="off" spellcheck="false" value="${esc(c.path || "data.json")}">
     <label class="f">Token</label><input id="syToken" type="password" autocomplete="off" spellcheck="false" value="${esc(c.token || "")}" placeholder="github_pat_…">
     <div class="sub" id="syncStatus" style="margin-top:12px">${syncStatusHTML()}</div>
-    <div class="row"><button class="btn sec" ${syncReady() ? 'id="syOff"' : "data-close"}>${syncReady() ? "Desconectar" : "Cancelar"}</button><button class="btn" id="syGo">${icon("refresh")} ${syncReady() ? "Sincronizar agora" : "Conectar"}</button></div>
+    <div class="row"><button class="btn sec" ${syncReady() ? 'id="syOff"' : "data-close"}>${syncReady() ? $t("Desconectar") : $t("Cancelar")}</button><button class="btn" id="syGo">${icon("refresh")} ${syncReady() ? $t("Sincronizar agora") : $t("Conectar")}</button></div>
     <div class="note">O token fica salvo só neste aparelho. Seus dados continuam também aqui, então dá pra usar offline.</div>`);
   $("#syGo").onclick = async () => {
     const v = id => $(id).value.trim();
     const owner = v("#syOwner").replace(/^https?:\/\/github\.com\//, "").replace(/\/.*$/, ""), repo = v("#syRepo").replace(/\.git$/, ""), path = v("#syPath").replace(/^\/+/, "") || "data.json", token = v("#syToken");
-    if (!owner || !repo || !token){ toast("Preencha usuário, repositório e token"); return; }
+    if (!owner || !repo || !token){ toast($t("Preencha usuário, repositório e token")); return; }
     const old = syncCfg();
     const same = old && old.owner === owner && old.repo === repo && old.path === path;
     if (!same) localStorage.removeItem(BASE_KEY); // outro arquivo: começa a junção do zero
@@ -276,7 +276,7 @@ function syncSheet(){
   };
   if ($("#syOff")) $("#syOff").onclick = () => {
     setSyncCfg(null); localStorage.removeItem(BASE_KEY); localStorage.removeItem(HEALTH_KEY); setSyncState("idle");
-    closeSheet(); toast("Sincronização desligada. Os dados continuam neste aparelho.");
+    closeSheet(); toast($t("Sincronização desligada. Os dados continuam neste aparelho."));
   };
 }
 

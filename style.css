@@ -1031,3 +1031,5 @@ body.printing #print{display:block;background:#fff;color:#111;min-height:100vh}
 .dragx{scroll-snap-type:none!important;cursor:grabbing;user-select:none}
 .dragx *{cursor:grabbing!important}
 @media (hover:hover) and (pointer:fine){.hscroll,.hscroll .tipc{cursor:grab;user-select:none}}
+/* em inglês, dias da semana e meses levam maiúscula */
+:lang(en) .titlebtn small,:lang(en) .day span{text-transform:none}
