@@ -342,7 +342,7 @@ function renderTrainHome(){
   const r = activeRoutine(), open = openWorkout(), nd = nextDay(r);
   const doneToday = workoutsSorted().filter(w => w.date === today() && w.done && wHasData(w));
   const day = trainDay || today(), past = day !== today();
-  let h = weekStripHTML(day) + activityHTML(r, day) + dayTrainHTML(day);
+  let h = weekStripHTML(day) + (day > today() ? planDayHTML(r, day) : activityHTML(r, day) + dayTrainHTML(day));
   if (past) {} // outro dia: só os números e os treinos dele
   else if (open){
     const n = wSetCount(open), ex = open.items.filter(it => doneSets(it).length).length, min = wMinutes(open);
@@ -365,8 +365,9 @@ function renderTrainHome(){
   }
   h += weeksChartHTML();
   h += weekHTML(r);
+  h += progressHTML();
   h += swimVisualHTML();
-  if (hist.length) h += $t`<button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
+  if (hist.length && !progList().length) h += $t`<button class="promo alt" data-t="exprog">${icon("chart")}<span><b>Progresso por exercício</b><small>cargas e recordes de cada exercício ao longo do tempo</small></span>${icon("right")}</button>`;
   if (r){
     const n = r.days.length, ro = reorderOn && n > 1;
     h += `<div class="sec-title"><span>${esc($name(r.name) || $t("Meu plano"))}</span><span class="tacts">${n > 1 ? `<button class="linkish sm" data-t="reorder">${ro ? $t("pronto") : $t("setas")}</button>` : ""}${ro ? "" : $t`<button class="linkish sm" data-t="templates">trocar</button>`}</span></div>
@@ -416,6 +417,7 @@ $("#trainBody").addEventListener("click", e => {
   else if (t === "blank") blankPlan();
   else if (t === "open"){ viewId = b.dataset.w; renderTrain(); window.scrollTo(0, 0); }
   else if (t === "wday"){ trainDay = b.dataset.day === today() ? null : b.dataset.day; renderTrain(); }
+  else if (t === "progex"){ const x = $(".exchips")?.scrollLeft; progEx = b.dataset.ex; renderTrainHome(); if ($(".exchips")) $(".exchips").scrollLeft = x; }
   else if (t === "markday") trainDaySheet(b.dataset.day);
   else if (t === "allhist") allHistSheet();
   else if (t === "exprog") exProgressSheet();
@@ -998,7 +1000,7 @@ function exHistorySheet(ex, back){
   openSheet($t`<h2>${esc(name)}</h2><div class="sub">${esc(muscleLabel(x?.muscle || all.at(-1)?.it.muscle))} · ${esc(MODES[mode]?.[0] || "")}</div>
     ${ss.length ? $t`<div class="tiles mini"><div class="tile"><span>recorde</span><b>${esc(setTxt(rec.best, rec.it))}</b><em>${esc(relDay(rec.w.date))}${!rec.it.t && rec.it.mode !== "corpo" && rec.it.mode !== "placa" ? $t` · 1RM ≈ ${fmt(rec.m, 1)} kg` : ""}</em></div>
       <div class="tile"><span>vezes</span><b>${ss.length}</b><em>desde ${esc(fmtDay(ss[0].w.date))}</em></div></div>
-      <div class="card flat chart">${lineChart(ss.map(s => ({date: s.w.date, v: s.m})))}<div class="note" style="margin:4px 0 0">Melhor ${esc(metricName(it0))} em cada treino</div></div>
+      ${ss.length >= PROG_MIN ? $t`<div class="card flat chart">${lineChart(ss.map(s => ({date: s.w.date, v: s.m})))}<div class="note" style="margin:4px 0 0">Melhor ${esc(metricName(it0))} em cada treino</div></div>` : $t`<div class="note">O gráfico aparece a partir da 3ª vez: antes disso não dá pra falar em progressão.</div>`}
       <div class="sec-title">Treinos</div>
       <div class="hlist">${[...all].reverse().slice(0, 25).map(s => `<div class="hrw static"><span><b>${esc(relDay(s.w.date))}</b><small>${esc(workSets(s.it).map(z => setTxt(z, s.it)).join(" · "))}${s.it.mode !== mode ? ` (${esc(MODES[s.it.mode]?.[1] || "")})` : ""}</small></span></div>`).join("")}</div>`
       : $t`<div class="empty">Ainda não tem séries registradas desse exercício.</div>`}

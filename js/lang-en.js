@@ -2,7 +2,13 @@
 // Chave = o texto em português exatamente como está no código, com {0}, {1}… no lugar dos valores.
 // Mudou um texto no código? Mude a chave aqui também, senão ele aparece em português.
 window.LANG_EN = {
-  "Treino hoje": "Workout today", "Editar": "Edit", "anel fechado: os 3": "full ring: all 3", "Outros treinos": "Other workouts", "Treinos de hoje": "Today's workouts", "voltar pra hoje": "back to today", "Marcado como feito: {0}": "Marked as done: {0}", "Nenhum treino nesse dia": "No workout that day", "Semana anterior": "Previous week", "Próxima semana": "Next week",
+  "natação ou descanso": "swim or rest", "Natação ou descanso": "Swim or rest", "Sem plano de treino ainda": "No workout plan yet",
+  "Previsão pela ordem do seu plano. Se você fizer outro treino antes, ela se ajeita.": "Forecast based on your plan order. It adjusts if you do another workout first.",
+  "{0} previsto": "{0} expected", "{0} previsto · dia {1} de {2}": "{0} expected · day {1} of {2}", "Entre uma volta e outra do plano. Depois vem: <strong>{0}</strong>": "Between two rounds of the plan. Next up: <strong>{0}</strong>",
+  "última vez: {0}": "last time: {0}", "Progressão": "Progression", "todos os exercícios": "all exercises", "primeira vez": "first time", "última vez": "last time", "mudança": "change", "estável": "steady",
+  "Melhor série de cada treino, em {0}. Recorde: {1}, {2}.": "Best set of each workout, as {0}. Record: {1}, {2}.", " Com poucos treinos, sobe e desce é normal.": " With few workouts, ups and downs are normal.",
+  "O gráfico aparece a partir da 3ª vez: antes disso não dá pra falar em progressão.": "The chart shows up from the 3rd time: before that there is no real progression to see.",
+  "Treino hoje": "Workout today", "Editar": "Edit", "os 3": "all 3", "Outros treinos": "Other workouts", "Treinos de hoje": "Today's workouts", "voltar pra hoje": "back to today", "Marcado como feito: {0}": "Marked as done: {0}", "Nenhum treino nesse dia": "No workout that day", "Semana anterior": "Previous week", "Próxima semana": "Next week",
   // resumo, Diário (simples e linha do tempo), cores
   "{0} de {1} kcal": "{0} of {1} kcal",
   "{0} kcal planejadas": "{0} kcal planned",

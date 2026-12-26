@@ -14,6 +14,17 @@ function movingAvg(list){ // média dos últimos 7 dias para cada registro; pesa
     const fast = win.filter(x => x.jejum !== false); if (fast.length) win = fast;
     return {date: w.date, kg: win.reduce((s, x) => s + x.kg, 0) / win.length}; });
 }
+/** curva suave que passa pelos pontos sem inventar picos (cúbica monótona) */
+function smoothPath(p){
+  const n = p.length, f = v => v.toFixed(2); if (n < 3) return "M" + p.map(q => q.map(f).join()).join("L");
+  const h = [], s = [], m = [];
+  for (let i = 0; i < n - 1; i++){ h[i] = p[i + 1][0] - p[i][0]; s[i] = (p[i + 1][1] - p[i][1]) / h[i]; }
+  m[0] = s[0]; m[n - 1] = s[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = s[i - 1] * s[i] <= 0 ? 0 : 3 * (h[i - 1] + h[i]) / ((2 * h[i] + h[i - 1]) / s[i - 1] + (h[i] + 2 * h[i - 1]) / s[i]);
+  let d = `M${f(p[0][0])},${f(p[0][1])}`;
+  for (let i = 0; i < n - 1; i++) d += `C${f(p[i][0] + h[i] / 3)},${f(p[i][1] + m[i] * h[i] / 3)} ${f(p[i + 1][0] - h[i] / 3)},${f(p[i + 1][1] - m[i + 1] * h[i] / 3)} ${f(p[i + 1][0])},${f(p[i + 1][1])}`;
+  return d;
+}
 /** tendência (kg/dia) por regressão sobre a média móvel de uma janela que termina no último registro */
 function weightTrend(list, days = 28, end){
   const last = end || list[list.length - 1]?.date; if (!last) return null;
@@ -59,9 +70,9 @@ function renderWeight(){
   const last = list[list.length - 1], first = list[0];
   const delta = days => { if (!last) return null; const ref = weightAt(list, addDays(last.date, -days), Math.max(3, days / 3)); return ref ? last.kg - ref.kg : null; };
   const d7 = delta(7), d30 = delta(30);
-  // só a tendência (7 e 30 dias) ganha cor, e só quando vai na direção da meta; de um dia pro outro é quase tudo água
+  // verde = na direção da meta; laranja = contra
   const dir = Math.sign(P.goalKg && last ? P.goalKg - last.kg : +P.rateKg || 0);
-  const dcls = v => v && dir && Math.sign(v) === dir ? "good" : "";
+  const dcls = v => !v || !dir || Math.abs(v) < .05 ? "" : Math.sign(v) === dir ? "good" : "off";
   const dtxt = v => v == null ? "—" : (v > 0 ? "+" : "") + fmt(v, 1);
   let prog = "";
   if (last && P.goalKg && first && Math.abs(first.kg - P.goalKg) > 0.1){
@@ -81,7 +92,7 @@ function renderWeight(){
   $("#wchart").innerHTML = chartSVG(list);
   $("#wlist").innerHTML = list.length
     ? [...list].reverse().map((w, i, arr) => { const prev = arr[i + 1]; const dd = prev ? w.kg - prev.kg : null;
-        return `<div class="wrow" data-wd="${w.date}"><div><b>${fmt(w.kg, 2)} kg</b> ${dd != null ? `<small>${Math.abs(dd) < .05 ? "=" : `${dd > 0 ? "↑" : "↓"} ${fmt(Math.abs(dd), 1)}`}</small>` : ""}${w.jejum === false || w.nota ? `<small class="wnote">${esc([w.jejum === false ? $t("sem jejum") : "", w.nota || ""].filter(Boolean).join(" · "))}</small>` : ""}</div><small>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short", year: w.date.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</small></div>`; }).join("")
+        return `<div class="wrow" data-wd="${w.date}"><div><b>${fmt(w.kg, 2)} kg</b> ${dd != null ? `<small class="${dcls(dd)}">${Math.abs(dd) < .05 ? "=" : `${dd > 0 ? "↑" : "↓"} ${fmt(Math.abs(dd), 1)}`}</small>` : ""}${w.jejum === false || w.nota ? `<small class="wnote">${esc([w.jejum === false ? $t("sem jejum") : "", w.nota || ""].filter(Boolean).join(" · "))}</small>` : ""}</div><small>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short", year: w.date.slice(0, 4) !== today().slice(0, 4) ? "numeric" : undefined})}</small></div>`; }).join("")
     : $t`<div class="empty">Nenhum peso registrado ainda.</div>`;
 }
 function chartSVG(all){
@@ -106,9 +117,9 @@ function chartSVG(all){
   const bands = S.periods.filter(p => periodEnd(p) >= list[0].date && p.start <= lastD)
     .map(p => { const a = xd(p.start < list[0].date ? list[0].date : p.start), b = xd(addDays(periodEnd(p) > lastD ? lastD : periodEnd(p), 1)); const bw = Math.max(3, b - a); return `<rect x="${a}" y="${T}" width="${bw}" height="${H - T - B}" fill="var(--per)" opacity=".1"/><rect x="${a}" y="${H - B - 3}" width="${bw}" height="3" rx="1.5" fill="var(--per)"/>`; }).join("");
   const pts = list.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.8" fill="var(--card)" stroke="${w.jejum === false ? "var(--muted)" : "var(--wline)"}" stroke-width="1.6"${w.jejum === false ? ' stroke-dasharray="2 1.5"' : ""}><title>${fmtDay(w.date)}: ${fmt(w.kg, 2)} kg${w.jejum === false ? $t(" (sem jejum)") : ""}</title></circle>`).join("");
-  const lp = avg.map(a => `${x(a.date)},${y(a.kg)}`);
-  const area = `<defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--wline)" stop-opacity=".28"/><stop offset="1" stop-color="var(--wline)" stop-opacity="0"/></linearGradient></defs><polygon fill="url(#wgrad)" points="${x(avg[0].date)},${H - B} ${lp.join(" ")} ${x(avg[avg.length - 1].date)},${H - B}"/>`;
-  const line = `<polyline fill="none" stroke="var(--wline)" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="${lp.join(" ")}"/>`;
+  const lp = smoothPath(avg.map(a => [x(a.date), y(a.kg)]));
+  const area = `<defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--wline)" stop-opacity=".28"/><stop offset="1" stop-color="var(--wline)" stop-opacity="0"/></linearGradient></defs><path fill="url(#wgrad)" d="${lp}L${x(avg[avg.length - 1].date)},${H - B}L${x(avg[0].date)},${H - B}Z"/>`;
+  const line = `<path fill="none" stroke="var(--wline)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" d="${lp}"/>`;
   return $t`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso">${grid}${area}${bands}${gl}${line}${pts}${xl}</svg><div class="note" style="margin:4px 0 0">Pontos = pesagens · linha = média de 7 dias${bands ? $t` · <span class="perleg"></span> menstruação` : ""}</div>`;
 }
 $("#wRange").onclick = e => { const r = e.target.closest("[data-r]"); if (r){ wRange = +r.dataset.r; renderWeight(); } };

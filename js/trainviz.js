@@ -59,10 +59,56 @@ function weekStripHTML(sel = today()){
     if (!kinds.length && tr) kinds.push(tr.type === "musc" ? "musc" : "cardio");
     const k = kinds[0], [, ic, col] = k ? KINDS[k] : [];
     const lab = d === t ? $t("hoje") : fmtDay(d, {weekday: "short"}).slice(0, 3);
-    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}${d === sel ? " sel" : ""}" data-t="wday" data-day="${d}" aria-pressed="${d === sel}" aria-label="${esc(fmtDay(d, {weekday: "long", day: "numeric", month: "long"}))}${kinds.length ? `: ${kinds.map(x => KINDS[x][0]).join(", ")}` : ""}"${d > t ? " disabled" : ""} style="${col ? `--c:var(${col})` : ""}">
+    return `<button class="wkd${d === t ? " now" : ""}${d > t ? " fut" : ""}${k ? " on" : ""}${d === sel ? " sel" : ""}" data-t="wday" data-day="${d}" aria-pressed="${d === sel}" aria-label="${esc(fmtDay(d, {weekday: "long", day: "numeric", month: "long"}))}${kinds.length ? `: ${kinds.map(x => KINDS[x][0]).join(", ")}` : ""}"${d > addDays(t, 7) ? " disabled" : ""} style="${col ? `--c:var(${col})` : ""}">
       <small>${esc(lab)}</small><i>${k ? icon(ic) : parseYmd(d).getDate()}</i>${kinds.length > 1 ? `<span class="wkx">${kinds.slice(1, 4).map(x => `<em style="--c:var(${KINDS[x][2]})">${icon(KINDS[x][1])}</em>`).join("")}</span>` : ""}</button>`;
   }).join("");
-  return $t`<div class="wknav"><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, -7)}" aria-label="Semana anterior">${icon("left")}</button><div class="wkstrip">${cells}</div><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, 7) > t ? t : addDays(sel, 7)}" aria-label="Próxima semana"${addDays(mon, 7) > t ? " disabled" : ""}>${icon("right")}</button></div>`;
+  return $t`<div class="wknav"><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, -7)}" aria-label="Semana anterior">${icon("left")}</button><div class="wkstrip">${cells}</div><button class="round sm ghost" data-t="wday" data-day="${addDays(sel, 7) > addDays(t, 7) ? addDays(t, 7) : addDays(sel, 7)}" aria-label="Próxima semana"${addDays(mon, 7) > addDays(t, 7) ? " disabled" : ""}>${icon("right")}</button></div>`;
+}
+/** o que o plano prevê pra um dia à frente: {day} ou {swim: true} (natação/descanso entre uma volta e outra).
+    Segue a ordem a partir de hoje, um treino por dia; se hoje ainda não treinou, conta o de hoje primeiro. */
+function planAhead(r, d){
+  const t = today(), nd = nextDay(r), n = daysBetween(t, d); if (!nd || n < 1) return null;
+  const all = workoutsSorted().filter(wHasData), ws = all.filter(w => w.routineId === r.id && r.days.some(x => x.id === w.dayId)), last = ws.at(-1);
+  const done = roundDone(r, ws), swam = last && all.some(w => w.date > last.date && wKind(w) === "swim");
+  const q = last && !done.size && !swam ? [null] : [];
+  q.push(nd, ...r.days.filter(x => x !== nd && !done.has(x.id)));
+  const i = n - (S.train[t] ? 1 : 0);
+  while (q.length <= i) q.push(null, ...r.days);
+  return q[i] ? {day: q[i]} : {swim: true, next: q[i + 1] || r.days[0]};
+}
+function planDayHTML(r, d){
+  const p = planAhead(r, d), when = d === addDays(today(), 1) ? $t("Amanhã") : fmtDay(d, {weekday: "long", day: "numeric", month: "short"}).replace(/^./, c => c.toUpperCase());
+  const head = $t`<div class="sec-title"><span>${esc(when)}</span><button class="linkish sm" data-t="wday" data-day="${today()}">voltar pra hoje</button></div>`;
+  if (!p) return head + $t`<div class="card nodayw"><span>Sem plano de treino ainda</span></div>`;
+  const note = $t`<div class="note" style="text-align:left">Previsão pela ordem do seu plano. Se você fizer outro treino antes, ela se ajeita.</div>`;
+  const exList = x => `<div class="pvl">${x.items.map(x => { const i = exInfo(x.ex), l = lastOf(x.ex);
+      return `<div><b>${esc(i?.name || x.ex)}</b><span>${x.sets || 3} × ${(x.reps || []).join("–")}</span>${l ? $t`<small>última vez: ${esc(l.sets.map(s => setTxt(s, l.it)).join(" · "))}</small>` : ""}</div>`; }).join("")}</div>`;
+  const nx = p.next;
+  if (p.swim) return head + $t`<div class="hero thero"><small>${icon("swim")} previsto</small><b>Natação ou descanso</b><div class="tprev">Entre uma volta e outra do plano. Depois vem: <strong>${esc($name(nx.name))}</strong></div>${exList(nx)}${note}</div>`;
+  return head + $t`<div class="hero thero"><small>${icon("dumbbell")} previsto · dia ${r.days.indexOf(p.day) + 1} de ${r.days.length}</small><b>${esc($name(p.day.name))}</b>
+    <div class="tmeta">${p.day.items.length} exercícios · ${daySets(p.day)} séries</div>
+    ${exList(p.day)}${note}</div>`;
+}
+
+/* ---------- progressão de um exercício (só com 3 treinos ou mais: com 2 não dá pra falar em tendência) ---------- */
+const PROG_MIN = 3;
+let progEx = null;
+/** exercícios com treinos suficientes no mesmo jeito de contar o peso, do mais feito pro menos */
+function progList(){
+  const ids = [...new Set(workoutsSorted().flatMap(w => w.items.filter(it => workSets(it).length).map(it => it.ex)))];
+  return ids.map(ex => { const all = exSessions(ex), l = all.at(-1); return {ex, name: exName(l.it), ss: all.filter(s => s.it.mode === l.it.mode)}; })
+    .filter(x => x.ss.length >= PROG_MIN).sort((a, b) => b.ss.length - a.ss.length || b.ss.at(-1).w.date.localeCompare(a.ss.at(-1).w.date));
+}
+function progressHTML(){
+  const list = progList(); if (!list.length) return "";
+  const cur = list.find(x => x.ex === progEx) || list[0], a = cur.ss[0], z = cur.ss.at(-1), pc = a.m > 0 ? (z.m / a.m - 1) * 100 : 0;
+  const rec = [...cur.ss].sort((p, q) => q.m - p.m)[0], few = cur.ss.length < 4; // com 3, a porcentagem engana
+  return $t`<div class="sec-title"><span>Progressão</span><button class="linkish sm" data-t="exprog">todos os exercícios</button></div>
+    <div class="chips exchips">${list.map(x => `<button class="chip${x === cur ? " on" : ""}" data-t="progex" data-ex="${esc(x.ex)}" aria-pressed="${x === cur}"><span>${esc(x.name)}</span></button>`).join("")}</div>
+    <div class="card swimc progc"><div class="swimt"><div><span>primeira vez</span><b>${esc(setTxt(a.best, a.it))}</b></div><div><span>última vez</span><b>${esc(setTxt(z.best, z.it))}</b></div>
+      <div><span>${few ? $t("recorde") : $t("mudança")}</span><b>${few ? esc(setTxt(rec.best, rec.it)) : Math.abs(pc) < 2.5 ? $t("estável") : `${pc > 0 ? "+" : "−"}${fmt(Math.abs(pc), 0)}%`}</b></div></div>
+      <div class="chart">${lineChart(cur.ss.map(s => ({date: s.w.date, v: s.m})))}</div>
+      <div class="note">${$t`Melhor série de cada treino, em ${esc(metricName(z.it))}. Recorde: ${esc(setTxt(rec.best, rec.it))}, ${esc(relDay(rec.w.date))}.`}${cur.ss.length < 5 ? $t(" Com poucos treinos, sobe e desce é normal.") : ""}</div></div>`;
 }
 /** os treinos do dia escolhido: tocar num cartão abre o treino */
 function dayTrainHTML(d){
@@ -124,7 +170,7 @@ function suggestHTML(r, sg, doneToday){
   if (sg.mode === "done" || sg.mode === "rest" || sg.mode === "swim"){
     const title = sg.mode === "done" ? $t("Treino de hoje feito") : sg.mode === "swim" ? $t("Dia de natação") : $t("Dia de descanso");
     return $t`<div class="hero thero sug"><small>${icon("spark")} sugestão de hoje</small><b>${title}</b>
-      ${sg.mode === "done" && doneToday.length ? $t`<div class="tprev">${esc(doneToday.map(w => $name(w.name)).join(", "))}. Amanhã: ${esc($name(sg.nd.name))}.</div>` : ""}
+      ${sg.mode === "done" && doneToday.length ? $t`<div class="tprev">${esc(doneToday.map(w => $name(w.name)).join(", "))}. Amanhã: ${(p => p?.day ? esc($name(p.day.name)) : $t("natação ou descanso"))(planAhead(r, addDays(today(), 1)))}.</div>` : ""}
       ${whyH}
       ${sg.mode === "done" ? "" : $t`<button class="btn hi full big" data-t="swim">${icon("swim")} Registrar natação</button>`}
       <button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">${icon("dumbbell")} ${sg.mode === "done" ? $t("Treinar de novo") : $t("Treinar mesmo assim")}: ${esc($name(sg.nd.name))}</button>
@@ -180,7 +226,7 @@ function weeksChartHTML(){
     return segs + `<text x="${i * 40 + 20}" y="${H + 14}" text-anchor="middle"${i === N - 1 ? ` class="now"` : ""}>${esc(fmtDay(w.s, {day: "numeric"}))}</text>${w.n ? `<text x="${i * 40 + 20}" y="${y - 4}" text-anchor="middle" class="v">${w.n}</text>` : ""}`; }).join("");
   const avg = weeks.slice(0, -1).filter(w => w.n).reduce((n, w, _, a) => n + w.n / a.length, 0);
   return $t`<div class="sec-title"><span>Últimas 8 semanas</span><span>${avg ? $t`média ${fmt(avg, 1)} treinos/sem` : ""}</span></div>
-    <div class="card wchart chart"><svg viewBox="0 0 320 ${H + 18}" role="img" aria-label="Treinos por semana">${bars}</svg>
+    <div class="card wchart chart"><svg viewBox="0 -16 320 ${H + 34}" role="img" aria-label="Treinos por semana">${bars}</svg>
     <div class="wlegend">${["musc", "swim", "cardio"].map(k => `<span class="sg ${k}"><i></i>${KINDS[k][0]}</span>`).join("")}</div></div>`;
 }
 
@@ -215,12 +261,12 @@ function workoutSummaryHTML(w){
     s.kcal ? tile($t("Kcal ativas"), s.kcal, "", "--r1") : tile($t("Kcal estimadas"), s.kcalEst ? "≈" + s.kcalEst : null, "", "--r1"),
     tile($t("Kcal totais"), s.kcalTotal || null, "", "--r1"),
     tile($t("FC média"), s.hr, " bpm", "--w-hr"),
-    tile($t("Distância"), s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--r3"),
-    tile($t("Ritmo"), pace, " /100 m", "--r3"),
-    tile($t("Séries"), s.sets || null, "", "--r2"),
-    tile($t("Exercícios"), s.ex || null, "", "--r2"),
+    tile($t("Distância"), s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", col),
+    tile($t("Ritmo"), pace, " /100 m", col),
+    tile($t("Séries"), s.sets || null, "", col),
+    tile($t("Exercícios"), s.ex || null, "", col),
     tile($t("Recordes"), s.prs || null, "", "--w-time"),
-    tile($t("Esforço"), s.effort, "/10", "--cardio"),
+    tile($t("Esforço"), s.effort, "/10", "--fire"),
   ].filter(Boolean).join("");
   let laps = "";
   const sc = s.swim;
