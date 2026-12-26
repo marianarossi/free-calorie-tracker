@@ -34,12 +34,18 @@ function calcGoals(p, kg){
     acuc: Math.round(90 * kcal / 2000), sat: Math.round(20 * kcal / 2000), sal: 6}};
 }
 
-/* ---------- tema ---------- */
+/* ---------- tema e cor ---------- */
+const PALETTES = [["grafite", "Grafite"], ["noite", "Azul-noite"], ["floresta", "Floresta"], ["ameixa", "Ameixa"]];
+const DESIGN_KEY = "meudia:design"; // já passou pro design novo neste aparelho?
+if (localStorage.getItem(DESIGN_KEY) !== "2"){ // só na primeira vez: abre em grafite escuro
+  S.settings.theme = "dark"; S.settings.palette = "grafite";
+  try { writeLocal(); localStorage.setItem(DESIGN_KEY, "2"); } catch {}
+}
 function applyTheme(){
-  const th = S.settings.theme;
-  if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme;
-  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-  document.querySelector('meta[name="theme-color"]').content = bg || "#F3EEE4";
+  const {theme, palette} = S.settings, el = document.documentElement;
+  el.dataset.theme = theme === "light" || theme === "dark" ? theme : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  el.dataset.palette = PALETTES.some(p => p[0] === palette) ? palette : "grafite";
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(el).getPropertyValue("--bg").trim() || "#232326";
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 
@@ -50,7 +56,7 @@ function settingsSheet(){
   openSheet(`<h2>Ajustes</h2>
     <button class="promo" id="calcBtn">${icon("calc")}<span><b>Calcular minhas metas</b><small>idade, altura, atividade e objetivo → calorias e macros sob medida</small></span>${icon("right")}</button>
     <div class="sec-title">Metas diárias</div>
-    <div class="grid2">${NUTS.map(n => `<div><label class="f">${esc(n.n)} (${n.u})</label><input type="number" inputmode="decimal" id="g_${n.k}" value="${G[n.k]}"></div>`).join("")}
+    <div class="grid2">${NUTS.map(n => `<div><label class="f">${MACROS.some(m => m[0] === n.k) ? macroTag(n.k) : ""}${esc(n.n)} (${n.u})</label><input type="number" inputmode="decimal" id="g_${n.k}" value="${G[n.k]}"></div>`).join("")}
       <div><label class="f">Água (ml)</label><input type="number" inputmode="numeric" id="g_water" value="${st.waterGoal}"></div>
       <div><label class="f">Tamanho do copo (ml)</label><input type="number" inputmode="numeric" id="g_step" value="${st.waterStep}"></div>
       <div><label class="f">Garrafas (ml)</label><input type="text" inputmode="numeric" id="g_bottles" value="${esc(waterBottles().join(", "))}" placeholder="500, 750"></div>
@@ -66,10 +72,13 @@ function settingsSheet(){
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="setSave">Salvar</button></div>
     <div class="sec-title">Aparência</div>
     <div class="seg" id="themeSeg">${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="pals" id="palPick">${PALETTES.map(([k, l]) => `<button data-pal="${k}" class="${st.palette === k ? "on" : ""}" aria-pressed="${st.palette === k}"><i><b></b><b></b><b></b></i>${l}</button>`).join("")}</div>
+    <label class="f">Diário</label>
+    <div class="seg" id="diarySeg">${[["simples", "Simples"], ["linha", "Linha do tempo"]].map(([k, l]) => `<button data-dv="${k}" class="${(st.diary === "linha") === (k === "linha") ? "on" : ""}">${l}</button>`).join("")}</div>
     <div class="sec-title">Seus alimentos</div>
     <button class="promo alt" id="openCatalog">${icon("scan")}<span><b>Cadastrar produtos</b><small>escaneie o que você tem em casa pra lançar mais rápido depois</small></span>${icon("right")}</button>
     <div class="row"><button class="btn sec" id="openMine">${icon("box")} Meus produtos</button><button class="btn sec" id="openRecipe">${icon("pot")} Nova receita</button></div>
-    <button class="btn sec full" id="openPots">${icon("scale")} Meus potes (peso da vasilha)</button>
+    <button class="btn sec full" id="openPots" style="margin-top:8px">${icon("scale")} Meus potes (peso da vasilha)</button>
     <div class="sec-title">Sincronização</div>
     <button class="promo alt" id="syncBtn">${icon("refresh")}<span><b>${syncReady() ? "Sincronizando com o GitHub" : "Sincronizar com o GitHub"}</b><small id="syncStatus">${syncStatusHTML()}</small></span>${icon("right")}</button>
     <div class="sec-title">Backup</div>
@@ -95,6 +104,16 @@ function settingsSheet(){
     const b = e.target.closest("[data-th]"); if (!b) return;
     S.settings.theme = b.dataset.th; save(); applyTheme();
     $("#themeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  };
+  $("#diarySeg").onclick = e => {
+    const b = e.target.closest("[data-dv]"); if (!b) return;
+    S.settings.diary = b.dataset.dv; save(); renderAll();
+    $("#diarySeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  };
+  $("#palPick").onclick = e => {
+    const b = e.target.closest("[data-pal]"); if (!b) return;
+    S.settings.palette = b.dataset.pal; save(); applyTheme();
+    $("#palPick").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   };
   $("#openMine").onclick = myProductsSheet;
   $("#openCatalog").onclick = catalogStart;
@@ -134,7 +153,7 @@ function goalCalcSheet(){
       <div class="cr"><span>Metabolismo basal</span><b>${fmt(res.bmr, 0)} kcal</b></div>
       <div class="cr"><span>Gasto estimado no dia</span><b>${fmt(res.tdee, 0)} kcal</b></div>
       <div class="cr big"><span>Sua meta</span><b>${fmt(g.kcal, 0)} kcal</b></div>
-      <div class="cm">${[["prot", "Proteína", g.prot], ["carb", "Carbo", g.carb], ["gord", "Gordura", g.gord], ["fib", "Fibras", g.fibra]].map(([k, l, v]) => `<div style="--c:var(--${k})"><b>${v} g</b><span>${l}</span></div>`).join("")}</div>
+      <div class="cm">${[["prot", "Proteína", g.prot], ["carb", "Carbo", g.carb], ["gord", "Gordura", g.gord], ["fib", "Fibras", g.fibra]].map(([k, l, v]) => `<div><b>${v} g</b><span>${k === "fib" ? "" : macroTag(k)}${l}</span></div>`).join("")}</div>
       ${res.floored ? `<div class="warnbox">Ajustei pra ${fmt(g.kcal, 0)} kcal, o mínimo recomendado sem acompanhamento. Pra perder mais rápido que isso, fale com um nutricionista.</div>` : ""}
     </div>`;
   };

@@ -63,10 +63,13 @@ function renderWeight(){
   const dtxt = v => v == null ? "—" : (v > 0 ? "+" : "") + fmt(v, 1);
   let prog = "";
   if (last && P.goalKg && first && Math.abs(first.kg - P.goalKg) > 0.1){
-    const pc = clamp((first.kg - last.kg) / (first.kg - P.goalKg), 0, 1);
-    prog = `<div class="wprog"><div class="top2"><span>${fmt(first.kg, 1)} kg</span><span><b>${fmt(pc * 100, 0)}%</b> do caminho</span><span>meta ${fmt(P.goalKg, 1)} kg</span></div><div class="track"><div class="fill" style="width:${pc * 100}%"></div></div></div>`;
+    const pc = clamp((first.kg - last.kg) / (first.kg - P.goalKg), 0, 1), ch = last.kg - first.kg;
+    prog = `<div class="wprog"><div class="wpath"><div><span>Início</span><b>${fmt(first.kg, 1)}<small> kg</small></b><small>${fmtDay(first.date)}</small></div>${icon("right")}
+      <div><span>Mudança</span><b>${ch > 0 ? "+" : ch < 0 ? "−" : ""}${fmt(Math.abs(ch), 1)}<small> kg</small></b><small>${fmt(pc * 100, 0)}% feito</small></div>${icon("right")}
+      <div><span>Meta</span><b>${fmt(P.goalKg, 1)}<small> kg</small></b><small>${Math.abs(last.kg - P.goalKg) < .05 ? "chegou" : `faltam ${fmt(Math.abs(last.kg - P.goalKg), 1)} kg`}</small></div></div>
+      <div class="track"><div class="fill" style="width:${pc * 100}%"></div></div></div>`;
   }
-  $("#wstats").innerHTML = `<div class="wbig"><b>${last ? fmt(last.kg, last.kg * 10 % 1 ? 2 : 1) : "—"}</b><span>kg ${last ? `· ${relDay(last.date)}` : ""}</span></div>
+  $("#wstats").innerHTML = `<div class="wbig"><b>${last ? fmt(last.kg, last.kg * 10 % 1 ? 2 : 1) : "—"}</b><span>kg${last ? `, ${relDay(last.date)}` : ""}</span></div>
     <div class="wdelta"><div><b class="${dcls(d7)}">${dtxt(d7)}</b><span>7 dias</span></div><div><b class="${dcls(d30)}">${dtxt(d30)}</b><span>30 dias</span></div>
     ${last && P.heightCm ? `<div><b>${fmt(last.kg / (P.heightCm / 100) ** 2, 1)}</b><span>IMC</span></div>` : ""}</div>`;
   $("#wprog").innerHTML = prog;
@@ -96,15 +99,15 @@ function chartSVG(all){
   let grid = "";
   for (let k = Math.ceil(lo / step) * step; k <= hi; k += step) grid += `<line x1="${L}" x2="${W - R}" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)"/><text x="${L - 5}" y="${y(k) + 3}" text-anchor="end">${fmt(k, step < 1 ? 1 : 0)}</text>`;
   const xl = `<text x="${L}" y="${H - 6}">${fmtDay(list[0].date)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${fmtDay(list[list.length - 1].date)}</text>`;
-  const gl = goal && goal >= lo && goal <= hi ? `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--accent)" stroke-dasharray="4 4"/><text x="${W - R}" y="${y(goal) - 4}" text-anchor="end" style="fill:var(--accent)">meta</text>` : "";
+  const gl = goal && goal >= lo && goal <= hi ? `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--muted)" stroke-dasharray="4 4"/><text x="${W - R}" y="${y(goal) - 4}" text-anchor="end" style="fill:var(--ink)">meta</text>` : "";
   const xd = d => clamp(x(d), L, W - R), lastD = list[list.length - 1].date;
   const bands = S.periods.filter(p => periodEnd(p) >= list[0].date && p.start <= lastD)
-    .map(p => { const a = xd(p.start < list[0].date ? list[0].date : p.start), b = xd(addDays(periodEnd(p) > lastD ? lastD : periodEnd(p), 1)); return `<rect x="${a}" y="${T}" width="${Math.max(3, b - a)}" height="${H - T - B}" fill="var(--per)" opacity=".13" rx="3"/>`; }).join("");
-  const pts = list.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.8" fill="var(--card)" stroke="${w.jejum === false ? "var(--muted)" : "var(--prot)"}" stroke-width="1.6"${w.jejum === false ? ' stroke-dasharray="2 1.5"' : ""}><title>${fmtDay(w.date)}: ${fmt(w.kg, 2)} kg${w.jejum === false ? " (sem jejum)" : ""}</title></circle>`).join("");
+    .map(p => { const a = xd(p.start < list[0].date ? list[0].date : p.start), b = xd(addDays(periodEnd(p) > lastD ? lastD : periodEnd(p), 1)); const bw = Math.max(3, b - a); return `<rect x="${a}" y="${T}" width="${bw}" height="${H - T - B}" fill="var(--per)" opacity=".1"/><rect x="${a}" y="${H - B - 3}" width="${bw}" height="3" rx="1.5" fill="var(--per)"/>`; }).join("");
+  const pts = list.map(w => `<circle cx="${x(w.date)}" cy="${y(w.kg)}" r="2.8" fill="var(--card)" stroke="${w.jejum === false ? "var(--muted)" : "var(--wline)"}" stroke-width="1.6"${w.jejum === false ? ' stroke-dasharray="2 1.5"' : ""}><title>${fmtDay(w.date)}: ${fmt(w.kg, 2)} kg${w.jejum === false ? " (sem jejum)" : ""}</title></circle>`).join("");
   const lp = avg.map(a => `${x(a.date)},${y(a.kg)}`);
-  const area = `<polygon fill="url(#wgrad)" points="${x(avg[0].date)},${H - B} ${lp.join(" ")} ${x(avg[avg.length - 1].date)},${H - B}"/>`;
-  const line = `<polyline fill="none" stroke="var(--prot)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${lp.join(" ")}"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso"><defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--prot)" stop-opacity=".22"/><stop offset="1" stop-color="var(--prot)" stop-opacity="0"/></linearGradient></defs>${bands}${grid}${area}${gl}${line}${pts}${xl}</svg><div class="note" style="margin:4px 0 0">Pontos = pesagens · linha = média de 7 dias${bands ? ` · <span class="perleg"></span> menstruação` : ""}</div>`;
+  const area = `<defs><linearGradient id="wgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--wline)" stop-opacity=".28"/><stop offset="1" stop-color="var(--wline)" stop-opacity="0"/></linearGradient></defs><polygon fill="url(#wgrad)" points="${x(avg[0].date)},${H - B} ${lp.join(" ")} ${x(avg[avg.length - 1].date)},${H - B}"/>`;
+  const line = `<polyline fill="none" stroke="var(--wline)" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="${lp.join(" ")}"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de peso">${grid}${area}${bands}${gl}${line}${pts}${xl}</svg><div class="note" style="margin:4px 0 0">Pontos = pesagens · linha = média de 7 dias${bands ? ` · <span class="perleg"></span> menstruação` : ""}</div>`;
 }
 $("#wRange").onclick = e => { const r = e.target.closest("[data-r]"); if (r){ wRange = +r.dataset.r; renderWeight(); } };
 $("#addWeightBtn").onclick = () => weightSheet();

@@ -4,7 +4,7 @@
    ========================================================= */
 let curDate = today(), showAllNuts = false, nagDismissed = false, diaryMode = "day";
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const RING_C = 2 * Math.PI * 60, MINI_C = 2 * Math.PI * 21;
+const gearBtn = () => `<button class="round" data-settings aria-label="Ajustes">${icon("sliders")}</button>`;
 
 function dayEntries(date = curDate){ return S.entries.filter(e => e.date === date).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
 function dateLabel(s){
@@ -34,10 +34,9 @@ function renderDiary(){
   }
   $("#dateLabel").textContent = dateLabel(curDate);
   const cyc = cycleInfo(curDate);
-  $("#dateSub").textContent = fmtDay(curDate, {weekday: "long", day: "numeric", month: "long"}) + (fut ? " · planejar" : cyc && cyc.day <= 120 ? ` · dia ${cyc.day} do ciclo` : "");
+  $("#dateSub").textContent = (relDay(curDate) === dateLabel(curDate) ? fmtDay(curDate, {weekday: "long"}) : fmtDay(curDate, {weekday: "short", day: "numeric", month: "short"})) + (fut ? " · planejar" : cyc && cyc.day <= 120 ? ` · dia ${cyc.day} do ciclo` : "");
   $("#todayBtn").classList.toggle("hidden", curDate === today());
   $("#water").classList.toggle("hidden", fut);
-  $("#habits").classList.toggle("hidden", fut);
   $("#health").classList.toggle("hidden", fut);
   renderWeek(byDate);
   const live = curDate < today() ? [] : planned, withQty = live.filter(e => !e.vague); // plano vencido não conta
@@ -47,7 +46,7 @@ function renderDiary(){
   renderHealth();
   renderInsights();
   renderShortcuts();
-  renderMeals(all, byDate);
+  renderTimeline(all, byDate);
   renderDayDone(eaten);
   renderNag();
 }
@@ -68,33 +67,15 @@ const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 function habitCheck(date, beforeHabits, beforeStreak){
   if (date !== today()) return;
   const h = habitDay(date), st = streaks(loggedDates()).cur;
-  if (beforeStreak != null && st > beforeStreak && MILESTONES.includes(st)){ setTimeout(() => { celebrate(); toast(`🔥 ${st} dias seguidos registrando!`); }, 700); return; }
+  if (beforeStreak != null && st > beforeStreak && MILESTONES.includes(st)){ setTimeout(() => { celebrate(); toast(`${st} dias seguidos registrando!`); }, 700); return; }
   if (beforeHabits && h.train && h.water && h.log && !(beforeHabits.train && beforeHabits.water && beforeHabits.log)){ setTimeout(() => { celebrate(); toast("Os 3 hábitos de hoje feitos ✓"); }, 700); }
 }
 
-/* ---------- hábitos do dia ---------- */
+/* ---------- as duas formas do Diário (Ajustes > Aparência) ---------- */
+const timelineOn = () => S.settings.diary === "linha";
 function renderHabits(){
-  const h = habitDay(curDate), tr = S.train[curDate], tt = TRAIN_TYPES.find(t => t[0] === tr?.type), mus = muscleNames(tr);
-  const items = [
-    ["train", tr ? (tt?.[1] || "Treinei") : "Treino", tr ? (mus.length ? mus.join(", ").toLowerCase() : tr.type === "musc" ? "toque pra pôr os músculos" : "feito") : "toque pra marcar", tt?.[2] || "dumbbell"],
-    ["water", "Água", h.water ? "meta batida" : `${fmt((S.water[curDate] || 0) / 1000, 1)} de ${fmt((S.settings.waterGoal || 2000) / 1000, 1)} L`, "drop"],
-    ["log", "Registro", h.log ? "feito" : "nada ainda", "note"],
-  ];
-  const ws = workoutsSorted().filter(w => w.date === curDate && wHasData(w)); // cada treino do dia numa linha: musculação, natação, caminhada…
-  const n = items.filter(i => h[i[0]]).length;
-  $("#habits").innerHTML = `<div class="hh"><b>Hábitos ${curDate === today() ? "de hoje" : "do dia"}</b><span>${n}/3${n === 3 ? " ✓" : ""}</span></div>
-    <div class="hrow">${items.map(([k, l, s, ic]) => `<button class="hb hb-${k}${h[k] ? " on" : ""}" ${k === "train" ? 'id="trainBtn"' : `data-hint="${k}"`} aria-pressed="${h[k]}"><i>${icon(h[k] ? "check" : ic)}</i><span><b>${esc(l)}</b><small>${esc(s)}</small></span></button>`).join("")}</div>
-    ${ws.length ? `<div class="dwk">${ws.map(w => { const [, ic, col] = KINDS[wKind(w)];
-      return `<button data-w="${w.id}" style="--c:var(${col})"><i>${icon(ic)}</i><b>${esc(w.name)}</b><small>${esc(workoutBrief(w))}</small>${icon("right")}</button>`; }).join("")}</div>` : ""}`;
-  $("#habits").classList.toggle("done", n === 3);
+  $("#habits").innerHTML = curDate > today() ? "<b>Plano do dia</b>" : timelineOn() ? `<b>${curDate === today() ? "Seu dia" : "O dia"}</b>` : "";
 }
-$("#habits").onclick = e => {
-  if (e.target.closest("#trainBtn")) return trainDaySheet(curDate); // com plano: "fiz esse treino"; sem plano: tipo e músculos
-  const wb = e.target.closest("[data-w]"); if (wb) return showWorkout(wb.dataset.w);
-  const k = e.target.closest("[data-hint]")?.dataset.hint;
-  if (k === "water") toast("A água marca sozinha quando você bate a meta");
-  if (k === "log") toast("Marca sozinho quando você registra alguma refeição");
-};
 function trainSheet(date){
   const cur = S.train[date];
   const set = v => {
@@ -138,9 +119,9 @@ function renderWeek(byDate){
   const mon = weekStart(curDate), t = today(), g = S.goals.kcal || 2000, end = lastDay();
   let h = `<button class="round sm ghost" id="wkPrev" aria-label="Semana anterior">${icon("left")}</button><div class="days">`;
   for (let i = 0; i < 7; i++){
-    const s = addDays(mon, i), items = byDate.get(s) || [], k = totals(items).kcal;
+    const s = addDays(mon, i), items = byDate.get(s) || [], k = totals(items).kcal; // kcal do dia embaixo do número
     const st = !items.length ? (s > t && S.entries.some(e => e.date === s && e.planned) ? " plan" : "") : k > g * 1.05 ? " over" : " ok";
-    h += `<button class="day${s === curDate ? " on" : ""}${s === t ? " today" : ""}${s > t ? " fut" : ""}${st}" data-day="${s}"${s > end ? " disabled" : ""}><span>${WEEKDAYS[parseYmd(s).getDay()]}</span><b>${parseYmd(s).getDate()}</b><i></i></button>`;
+    h += `<button class="day${s === curDate ? " on" : ""}${s === t ? " today" : ""}${s > t ? " fut" : ""}${st}" data-day="${s}"${s > end ? " disabled" : ""}><span>${WEEKDAYS[parseYmd(s).getDay()]}</span><b>${parseYmd(s).getDate()}</b><i>${items.length ? fmt(k, 0) : ""}</i></button>`;
   }
   h += `</div><button class="round sm ghost" id="wkNext" aria-label="Próxima semana"${addDays(mon, 7) > end ? " disabled" : ""}>${icon("right")}</button>`;
   $("#week").innerHTML = h;
@@ -167,7 +148,7 @@ function renderWeekPlan(mon){
     }).join("");
     h += `<div class="card wpday${d === t ? " today" : ""}${past ? " past" : ""}${k > g * 1.05 ? " over" : ""}">
       <button class="wphead" data-wday="${d}"><b>${WEEKDAYS[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}${d === t ? " · hoje" : ""}</b><span>${head}</span></button>
-      ${rows}${!past && d <= end ? `<button class="linkish wpadd" data-wplan="${d}">${icon("plus")} planejar</button>` : ""}</div>`;
+      ${k > 0 ? `<div class="wpm">${macroChips(totals([...eaten, ...plan.filter(e => !e.vague)]))}</div>` : ""}${rows}${!past && d <= end ? `<button class="linkish wpadd" data-wplan="${d}">${icon("plus")} planejar</button>` : ""}</div>`;
   }
   h += `<div class="note">Planejado não conta nas calorias até você tocar em <b>Comi</b> no dia. <b>?</b> = sem quantidade. Toque num dia pra abrir.</div>`;
   $("#weekPlan").innerHTML = h;
@@ -180,40 +161,28 @@ $("#weekPlan").onclick = e => {
   const d = e.target.closest("[data-wday]"); if (d){ curDate = d.dataset.wday; setMode("day"); }
 };
 
-/* ---------- hero (anel + macros) ---------- */
+/* ---------- resumo: calorias e macros em barras ---------- */
+/** barra de um nutriente: cheia = comido; a mesma cor, mais fraca = o que falta; hachurado = o que passou da meta */
+function goalBar(v, goal){
+  const top = Math.max(goal, v, 1), pc = x => clamp(x / top * 100, 0, 100);
+  return `<i style="width:${pc(v)}%"></i>${v > goal ? `<i class="ex" style="width:${pc(v - goal)}%"></i>` : ""}`;
+}
 function renderHero(t, plan, vagueN = 0){
   const G = S.goals, g = G.kcal || 2000, over = t.kcal > g;
-  countUp($("#kcalBig"), Math.round(Math.abs(g - t.kcal)));
-  $("#kcalLbl").textContent = over ? "kcal acima da meta" : "kcal restantes";
+  countUp($("#kcalBig"), Math.round(t.kcal));
+  $("#kcalLbl").textContent = over ? `${fmt(t.kcal - g, 0)} kcal acima da meta` : `restam ${fmt(g - t.kcal, 0)} kcal`;
+  $("#hGoal").textContent = `de ${fmt(g, 0)} kcal`;
   $("#hero").classList.toggle("over", over);
-  $("#hGoal").textContent = fmt(g, 0);
-  $("#hEaten").textContent = fmt(t.kcal, 0);
-  $("#hPct").textContent = fmt(t.kcal / g * 100, 0) + "%";
-  // anel segmentado pela origem das calorias (P×4, C×4, G×9)
-  const parts = [["segP", t.prot * 4], ["segC", t.carb * 4], ["segG", t.gord * 9]], sum = parts.reduce((s, p) => s + p[1], 0);
-  const arc = clamp(t.kcal / g, 0, 1) * RING_C;
-  const set = (id, len, off) => { const c = $("#" + id); c.style.strokeDasharray = `${Math.max(0, len)} ${RING_C}`; c.style.strokeDashoffset = -off; };
-  // planejado: arco translúcido logo depois do que já foi comido
-  const planArc = plan && !over ? clamp((t.kcal + plan.kcal) / g, 0, 1) * RING_C - arc : 0;
-  set("segPl", planArc, arc);
+  $("#kbar").innerHTML = goalBar(t.kcal, g);
   $("#hPlan").classList.toggle("hidden", !plan && !vagueN);
   const vTxt = vagueN ? `${vagueN} sem quantidade` : "";
   if (plan){
     const left = g - t.kcal - plan.kcal;
-    $("#hPlan").innerHTML = `<i></i><span>Planejado ${fmt(plan.kcal, 0)} kcal · com ele ${left >= 0 ? `sobram <b>${fmt(left, 0)}</b>` : `passa <b>${fmt(-left, 0)}</b>`} · prot ${fmt(t.prot + plan.prot, 0)}/${fmt(G.prot, 0)} g${vTxt ? ` · + ${vTxt}` : ""}</span>`;
-  } else if (vagueN) $("#hPlan").innerHTML = `<i></i><span>${vagueN === 1 ? "1 planejado" : `${vagueN} planejados`} sem quantidade: ainda não dá pra somar</span>`;
-  if (over || !sum){ set("segK", over ? RING_C : arc, 0); for (const [id] of parts) set(id, 0, 0); }
-  else {
-    set("segK", 0, 0);
-    const shown = parts.filter(p => p[1] > 0), gap = shown.length > 1 && arc > 30 ? 4 : 0;
-    let off = 0; for (const [id, v] of parts){ const len = arc * v / sum; set(id, len - (v > 0 ? gap : 0), off); off += len; }
-  }
-  // mini anéis
-  $("#macros").innerHTML = [["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) => {
-    const n = NUTS.find(x => x.k === k), gv = G[k] || n.goal, v = t[k], bad = n.limit && v > gv, done = !n.limit && v >= gv;
-    return `<button class="mac${bad ? " bad" : ""}${done ? " done" : ""}" style="--c:var(--${k})" data-nut="${k}" aria-label="${l}: ver o que deu esse total"><svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="21"/><circle class="val" cx="26" cy="26" r="21" style="stroke-dasharray:${clamp(v / gv, 0, 1) * MINI_C} ${MINI_C}"/></svg>
-      <span>${l}</span><b>${fmt(v, 0)}<small>/${fmt(gv, 0)}g</small></b></button>`;
-  }).join("");
+    $("#hPlan").innerHTML = `${icon("cal")}<span>Com o planejado ${left >= 0 ? `sobram <b>${fmt(left, 0)}</b>` : `passam <b>${fmt(-left, 0)}</b>`} kcal${G.prot > t.prot + plan.prot ? ", faltam" : ", passam"} <b>${fmt(Math.abs(G.prot - t.prot - plan.prot), 0)}</b>&nbsp;g de proteína${vTxt ? ` (+ ${vTxt})` : ""}</span>`;
+  } else if (vagueN) $("#hPlan").innerHTML = `${icon("cal")}<span>${vagueN === 1 ? "1 planejado" : `${vagueN} planejados`} sem quantidade: ainda não dá pra somar</span>`;
+  $("#macros").innerHTML = MACROS.map(([k, , l]) => {
+    const v = t[k], gv = G[k] || NUTS.find(n => n.k === k).goal, d = Math.round(gv) - Math.round(v);
+    return `<button data-nut="${k}" style="--c:var(--${k})" aria-label="${l}: ${fmt(v, 0)} de ${fmt(gv, 0)} g. Ver o que deu esse total"><span>${macroTag(k)}<b>${fmt(v, 0)}</b><small>/${fmt(gv, 0)}g</small></span><div class="gbar">${goalBar(v, gv)}</div><small class="${d < 0 ? "over" : ""}">${d > 0 ? `faltam ${fmt(d, 0)} g` : d < 0 ? `+${fmt(-d, 0)} g` : "na meta"}</small></button>`; }).join("");
   $("#bars").innerHTML = NUTS.filter(n => !["kcal", "prot", "carb", "gord"].includes(n.k)).map(n => {
     const gv = G[n.k] || n.goal, v = t[n.k], pc = Math.min(v / gv * 100, 100), bad = n.limit && v > gv;
     return `<button class="bar${bad ? " over" : ""}" data-nut="${n.k}"><div class="top2"><span>${esc(n.n.replace(/^d[ao]s quais /, ""))}${n.limit ? " <small>(limite)</small>" : ""}</span><span>${fmt(v, n.dec)} / ${fmt(gv, n.dec)} ${n.u}</span></div><div class="track"><div class="fill" style="width:${pc}%;background:var(${n.c})"></div></div></button>`;
@@ -280,10 +249,9 @@ function renderWater(){
   const ml = S.water[curDate] || 0, goal = S.settings.waterGoal || 2000, step = S.settings.waterStep || 250;
   const n = clamp(Math.ceil(goal / step), 1, 12), f = ml / step;
   $("#water").classList.toggle("done", ml >= goal);
-  $("#water").innerHTML = `<div class="wh"><div class="wi">${icon("drop")}</div><div class="wt"><b>${fmt(ml / 1000, 2)} L</b><span>de ${fmt(goal / 1000, 2)} L de água${ml >= goal ? " ✓" : ""}</span></div>
-      <button class="round sm" id="wMinus" aria-label="Tirar ${step} ml"${ml ? "" : " disabled"}>${icon("minus")}</button><button class="round sm solid" id="wPlus" aria-label="Mais ${step} ml">${icon("plus")}</button></div>
-    <div class="cups">${Array.from({length: n}, (_, i) => `<button class="cup" data-cup="${i}" aria-label="${(i + 1) * step} ml"><i style="height:${clamp(f - i, 0, 1) * 100}%"></i></button>`).join("")}${f > n ? `<span class="cup-more">+${fmt((ml - n * step) / 1000, 2)} L</span>` : ""}</div>
-    <div class="bottles">${waterBottles().map(b => `<button data-bottle="${b}">${icon("plus")}${fmt(b / 1000, 2)} L</button>`).join("")}</div>`;
+  $("#water").innerHTML = `<div class="wh"><div class="wi">${icon(ml >= goal ? "check" : "drop")}</div><div class="wt"><b>${fmt(ml / 1000, 2)}</b><span>/ ${fmt(goal / 1000, 2)} L</span></div>
+      <button class="round sm" id="wMinus" aria-label="Tirar ${step} ml"${ml ? "" : " disabled"}>${icon("minus")}</button><div class="bottles">${waterBottles().map(b => `<button data-bottle="${b}" aria-label="Mais ${fmt(b / 1000, 2)} litro de água">+${fmt(b / 1000, 2)} L</button>`).join("")}</div></div>
+    <div class="cups">${Array.from({length: n}, (_, i) => `<button class="cup" data-cup="${i}" aria-label="${(i + 1) * step} ml"><i style="width:${clamp(f - i, 0, 1) * 100}%"></i></button>`).join("")}${f > n ? `<span class="cup-more">+${fmt((ml - n * step) / 1000, 2)} L</span>` : ""}</div>`;
 }
 function setWater(ml){
   const goal = S.settings.waterGoal || 2000, before = S.water[curDate] || 0;
@@ -297,7 +265,6 @@ function setWater(ml){
 }
 $("#water").onclick = e => {
   const step = S.settings.waterStep || 250, ml = S.water[curDate] || 0;
-  if (e.target.closest("#wPlus")) return setWater(ml + step);
   if (e.target.closest("#wMinus")) return setWater(ml - step);
   const bt = e.target.closest("[data-bottle]"); if (bt){ setWater(ml + +bt.dataset.bottle); return toast(`+${fmt(+bt.dataset.bottle / 1000, 2)} L de água`, {label: "Desfazer", fn: () => setWater(Math.max(0, (S.water[curDate] || 0) - +bt.dataset.bottle))}); }
   const c = e.target.closest("[data-cup]"); if (!c) return;
@@ -321,46 +288,86 @@ $("#shortcuts").onclick = e => {
   const id = e.target.closest("[data-pid]")?.dataset.pid; const p = id && getProduct(id); if (p) portionSheet(id, p);
 };
 
-/* ---------- refeições ---------- */
-function renderMeals(list, byDate){
-  if (!list.length){
-    const y = addDays(curDate, -1), yl = byDate.get(y) || [];
-    if (curDate > today()){
-      $("#dayEmpty").innerHTML = `<div class="card empty-day"><b>Nada planejado pra ${esc(relDay(curDate))}</b>
-        <span>Planeje com ou sem quantidade: “arroz e frango” já serve. Nada aqui conta nas calorias até você tocar em Comi.</span>
-        <div class="row"><button class="btn sec" id="emptyPlan">${icon("cal")} Planejar</button></div></div>`;
-      $("#emptyPlan").onclick = () => searchSheet();
-    } else {
-    $("#dayEmpty").innerHTML = `<div class="card empty-day"><svg class="ill" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="62" rx="44" ry="9" fill="var(--soft)"/><circle cx="60" cy="40" r="28" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><circle cx="60" cy="40" r="18" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 5"/><path d="M22 18v26M18 18v10a4 4 0 0 0 8 0V18M98 18c-5 4-6 12-6 18h6v14" fill="none" stroke="var(--muted)" stroke-width="3" stroke-linecap="round"/><circle cx="84" cy="22" r="5" fill="var(--lime)"/><circle cx="36" cy="64" r="3" fill="var(--carb)"/></svg>
-      <b>${curDate === today() ? "Seu dia está em branco" : "Nada registrado nesse dia"}</b>
-      <span>Escaneie um código de barras, busque um alimento${yl.length ? ` ou repita o que comeu ${relDay(y)}` : ""}.</span>
-      <div class="row">${yl.length ? `<button class="btn sec" id="copyDay">${icon("copy")} Repetir ${relDay(y)} · ${fmt(totals(yl).kcal, 0)} kcal</button>` : `<button class="btn sec" id="emptyScan">${icon("scan")} Escanear</button>`}</div></div>`;
-    if ($("#copyDay")) $("#copyDay").onclick = () => copyEntries(yl, curDate);
-    if ($("#emptyScan")) $("#emptyScan").onclick = () => startScanner();
-    }
-  } else $("#dayEmpty").innerHTML = "";
-  const byMeal = MEALS.map(() => []);
-  for (const e of list) byMeal[e.meal ?? 4].push(e);
-  $("#meals").innerHTML = MEALS.map((m, i) => {
-    const items = byMeal[i];
-    if (!items.length && i === 4) return "";
-    const t = totals(items.filter(e => !e.planned)), np = items.filter(e => e.planned).length;
-    return `<div class="meal card${items.length ? "" : " is-empty"}" style="--mc:var(${MEAL_COLORS[i]})">
-      <div class="mh"><div class="mi">${icon(MEAL_ICONS[i])}</div><div class="mt"><b>${m}${mealTime(i) ? ` <span class="mtime">${mealTime(i)}</span>` : ""}</b><small>${items.length > np ? `${fmt(t.kcal, 0)} kcal · P ${fmt(t.prot, 0)} · C ${fmt(t.carb, 0)} · G ${fmt(t.gord, 0)}` : np ? "só planejado" : "nada ainda"}${np && items.length > np ? ` · ${np}&nbsp;planejado${np > 1 ? "s" : ""}` : ""}</small></div>
-      <button class="round sm ghost" data-more="${i}" aria-label="Opções de ${m}">${icon("more")}</button><button class="round sm addm" data-meal="${i}" aria-label="${curDate > today() ? "Planejar" : "Adicionar"} em ${m}">${icon("plus")}</button></div>
-      ${items.length ? `<div class="entries">${items.map(entryRow).join("")}</div>` : ""}</div>`;
+/* ---------- linha do tempo: pesagem, treino e refeições em ordem de horário ---------- */
+const hhmm = ms => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function tick(on, attrs, label){ return `<button class="tik${on ? " on" : ""}" ${attrs} aria-label="${label}"><i>${on ? icon("check") : ""}</i></button>`; }
+function tlRow({done, time, ic, title, sub = "", val = "", attrs, check, more = "", body = ""}){
+  return `<div class="ti${done ? " done" : ""}"><div class="tih"><span class="tit">${time || icon(ic)}</span>
+    <button class="tib" ${attrs}><b>${time ? icon(ic) : ""}<span>${title}</span></b>${sub}</button>${val ? `<span class="tiv">${val}</span>` : more || "<span></span>"}${check}</div>${body}</div>`;
+}
+function weightRow(){
+  const w = S.weights.find(x => x.date === curDate);
+  return {at: "", html: tlRow({done: !!w, ic: "scale", title: "Pesagem", val: w ? `${fmt(w.kg, 2)} kg` : "", sub: w ? "" : `<small>${curDate === today() ? "de manhã, em jejum" : "sem peso nesse dia"}</small>`,
+    attrs: "data-weigh", check: tick(!!w, "data-weigh", w ? "Peso registrado: editar" : "Registrar peso")})};
+}
+function trainRows(){
+  const d = curDate, ws = workoutsSorted().filter(w => w.date === d && wHasData(w)), tr = S.train[d];
+  if (ws.length) return ws.map(w => { const at = w.createdAt && ymd(new Date(w.createdAt)) === d ? hhmm(w.createdAt) : "";
+    return {at, html: tlRow({done: true, time: at, ic: KINDS[wKind(w)][1], title: esc(w.name), sub: `<small>${esc(workoutBrief(w))}</small>`, attrs: `data-w="${esc(w.id)}"`, check: tick(true, "data-train", "Treino feito: opções")})}; });
+  if (tr){ const tt = TRAIN_TYPES.find(t => t[0] === tr.type), mus = muscleNames(tr);
+    return [{at: "", html: tlRow({done: true, ic: tt?.[2] || "dumbbell", title: esc(tt?.[1] || "Treino"), sub: mus.length ? `<small>${esc(mus.join(", "))}</small>` : "", attrs: "data-train", check: tick(true, "data-train", "Treino feito: opções")})}]; }
+  const nd = d === today() ? nextDay(activeRoutine()) : null;
+  return [{at: "", html: tlRow({ic: "dumbbell", title: "Treino", sub: `<small>${nd ? `próximo do plano: ${esc(nd.name)}` : d === today() ? "toque pra marcar" : "nenhum nesse dia"}</small>`, attrs: "data-train", check: tick(false, "data-train", "Marcar treino")})}];
+}
+function mealRow(i, items){
+  const m = MEALS[i], fut = curDate > today(), eaten = items.filter(e => !e.planned), plan = items.filter(e => e.planned), done = eaten.length && !plan.length;
+  const counted = eaten.length ? eaten : plan.filter(e => !e.vague); // só planejado: mostra quanto vai dar
+  const note = plan.length ? (eaten.length ? `${plan.length} ${plan.length === 1 ? "planejado" : "planejados"}` : "planejado") : "";
+  const sub = (counted.length ? macroChips(totals(counted), {kcal: true}) : "") + (note || !items.length ? `<small>${note || "nada ainda"}</small>` : "");
+  const check = !items.length || fut ? `<button class="tik plus" data-meal="${i}" aria-label="${fut ? "Planejar" : "Adicionar"} em ${m}"><i>${icon("plus")}</i></button>`
+    : plan.length ? tick(false, `data-eatmeal="${i}"`, `Comi o que planejei no ${m}`) : `<span class="tik on" role="img" aria-label="Registrado"><i>${icon("check")}</i></span>`;
+  return {at: mealTime(i) || "99", html: tlRow({done, time: mealTime(i), ic: MEAL_ICONS[i], title: m, sub, attrs: `data-meal="${i}"`, check,
+    more: `<button class="round sm ghost" data-more="${i}" aria-label="Opções de ${m}">${icon("more")}</button>`,
+    body: items.length ? `<div class="entries">${items.map(e => entryRow(e)).join("")}</div><div class="tif"><button data-meal="${i}">${icon("plus")}${fut ? "Planejar mais" : "Adicionar"}</button></div>` : ""})};
+}
+function renderTimeline(list, byDate){
+  const fut = curDate > today(), el = $("#dayEmpty"), y = addDays(curDate, -1), yl = byDate.get(y) || [];
+  el.innerHTML = list.length ? "" : fut ? `<div class="card empty-day"><b>Nada planejado pra ${esc(relDay(curDate))}</b><span>Planeje com ou sem quantidade: “arroz e frango” já serve. Só conta nas calorias quando você marcar que comeu.</span></div>`
+    : yl.length ? `<button class="btn sec full" id="copyDay" style="margin-bottom:8px">${icon("copy")} Repetir ${relDay(y)} (${fmt(totals(yl).kcal, 0)} kcal)</button>` : "";
+  if ($("#copyDay")) $("#copyDay").onclick = () => copyEntries(yl, curDate);
+  if (!timelineOn()) return renderSimple(list, fut);
+  const rows = fut ? [] : [weightRow(), ...trainRows()];
+  MEALS.forEach((_, i) => { const items = list.filter(e => (e.meal ?? 4) === i); if (items.length || i < 4) rows.push(mealRow(i, items)); });
+  $("#meals").innerHTML = rows.sort((a, b) => a.at.localeCompare(b.at)).map(r => r.html).join("");
+}
+/** Diário simples: peso e treino em dois blocos pequenos e as refeições sem horário, com os macros só no total */
+function renderSimple(list, fut){
+  const w = S.weights.find(x => x.date === curDate), ws = workoutsSorted().filter(x => x.date === curDate && wHasData(x)), tr = S.train[curDate];
+  const nd = curDate === today() ? nextDay(activeRoutine()) : null;
+  const tile = (done, attrs, ic, label, val) => `<button class="duo${done ? " on" : ""}" ${attrs}><i>${icon(done ? "check" : ic)}</i><span><small>${label}</small><b>${val}</b></span></button>`;
+  const tiles = fut ? "" : `<div class="duos">${tile(!!w, "data-weigh", "scale", "Peso", w ? `${fmt(w.kg, 2)} kg` : "Registrar")}${
+    ws.length ? ws.map(x => tile(true, `data-w="${esc(x.id)}"`, "dumbbell", "Treino", esc(x.name))).join("")
+    : tile(!!tr, "data-train", "dumbbell", "Treino", tr ? esc(TRAIN_TYPES.find(t => t[0] === tr.type)?.[1] || "Feito") : nd ? esc(nd.name) : "Marcar")}</div>`;
+  $("#meals").innerHTML = tiles + MEALS.map((m, i) => {
+    const items = list.filter(e => (e.meal ?? 4) === i); if (!items.length && i === 4) return "";
+    const eaten = items.filter(e => !e.planned), plan = items.filter(e => e.planned), sum = totals(eaten.length ? eaten : plan.filter(e => !e.vague));
+    const has = eaten.length || plan.some(e => !e.vague);
+    return `<div class="ml"><div class="mlh"><button class="mlt" data-more="${i}" aria-label="Opções de ${m}"><b>${m}</b>${has ? `<span class="mlk">${fmt(sum.kcal, 0)}<small> kcal</small></span>` : ""}</button>
+      ${plan.length && !fut ? tick(false, `data-eatmeal="${i}"`, `Comi o que planejei no ${m}`) : ""}<button class="tik plus" data-meal="${i}" aria-label="${fut ? "Planejar" : "Adicionar"} em ${m}"><i>${icon("plus")}</i></button></div>
+      ${has ? `<div class="mlm">${macroChips(sum)}${plan.length ? `<small>${eaten.length ? `+ ${plan.length} ${plan.length === 1 ? "planejado" : "planejados"}` : "planejado"}</small>` : ""}</div>` : ""}
+      ${items.length ? `<div class="entries">${items.map(e => entryRow(e, true)).join("")}</div>` : ""}</div>`;
   }).join("");
 }
 const freshIds = new Set(); // entradas que acabaram de chegar pela sincronização (piscam uma vez)
-function entryRow(e){
+function entryRow(e, lean = false){
   const p = e.productId ? getProduct(e.productId) : null;
   const amount = e.vague ? "sem quantidade" : e.quick || e.grams == null ? "adição rápida" : `${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}`;
   const stale = e.planned && e.date < today();
-  const tags = (e.planned ? `<span class="tag plan">${stale ? "não confirmado" : "planejado"}</span>` : "") + (e.by === "claude" ? `<span class="tag ai">via Claude</span>` : "");
+  const tags = (stale ? `<span class="tag plan">não confirmado</span>` : "");
   const fresh = freshIds.has(e.id); if (fresh) freshIds.delete(e.id);
-  return `<div class="entry${e.planned ? " planned" : ""}${stale ? " stale" : ""}${fresh ? " fresh" : ""}" data-eid="${esc(e.id)}">${e.vague ? `<div class="thumb">${icon("cal")}</div>` : e.quick ? `<div class="thumb">${icon("bolt")}</div>` : thumb(p)}<div class="nm"><div>${esc(e.name)}</div><div>${tags}${amount}${e.vague ? "" : ` · P ${fmt(e.n?.prot)} · C ${fmt(e.n?.carb)} · G ${fmt(e.n?.gord)}`}</div></div>`
-    + (e.planned && e.date <= today() ? `<button class="ate" data-ate="${esc(e.id)}">${icon("check")}Comi</button>` : "")
-    + `<div class="k">${e.vague ? "?" : `${e.est ? `<i class="est" title="valor estimado">≈</i>` : ""}${fmt(e.n?.kcal, 0)}`}<small> kcal</small></div></div>`;
+  return `<div class="entry${e.planned ? " planned" : ""}${stale ? " stale" : ""}${fresh ? " fresh" : ""}${lean ? " lean" : ""}" data-eid="${esc(e.id)}">${lean ? "" : e.vague ? `<div class="thumb">${icon("cal")}</div>` : e.quick ? `<div class="thumb">${icon("bolt")}</div>` : thumb(p)}<div class="nm"><div>${esc(e.name)}</div><div><span>${amount}</span>${e.vague || lean ? "" : macroChips(e.n)}${tags}</div></div>`
+    + `<div class="k">${e.vague ? "?" : `${e.est ? `<i class="est" title="valor estimado">≈</i>` : ""}${fmt(e.n?.kcal, 0)}`}<small> kcal</small></div>`
+    + (e.planned && e.date <= today() ? `<button class="tik ate" data-ate="${esc(e.id)}" aria-label="Comi: ${esc(e.name)}"><i></i></button>` : "") + `</div>`;
+}
+/** check da refeição: confirma de uma vez os planejados com quantidade; os sem quantidade continuam pedindo o valor */
+function eatMeal(i){
+  const plan = dayEntries().filter(e => e.planned && (e.meal ?? 4) === i), ok = plan.filter(e => !e.vague), rest = plan.length - ok.length;
+  if (!ok.length) return plan.length ? eatPlan(plan[0]) : undefined;
+  const bh = habitDay(curDate), bs = streaks(loggedDates()).cur, now = Date.now(), ids = ok.map(e => e.id);
+  ok.forEach((e, j) => { delete e.planned; e.createdAt = now + j; });
+  save(); buzz(); renderAll();
+  toast(`${MEALS[i]} confirmado${rest ? `; ${rest} sem quantidade` : ""}`, {label: "Desfazer", fn: () => { for (const x of S.entries) if (ids.includes(x.id)) x.planned = true; save(); renderAll(); }});
+  habitCheck(curDate, bh, bs);
 }
 /** confirma um planejado: produto → abre a porção pra ajustar o peso; rápido → confirma direto */
 function confirmPlanned(eid){
@@ -382,6 +389,10 @@ function eatPlan(e){
   pendingPlan = e.id;
 }
 $("#meals").onclick = e => {
+  if (e.target.closest("[data-weigh]")) return weightSheet(curDate);
+  if (e.target.closest("[data-train]")) return trainDaySheet(curDate);
+  const wb = e.target.closest("[data-w]"); if (wb) return showWorkout(wb.dataset.w);
+  const em = e.target.closest("[data-eatmeal]"); if (em) return eatMeal(+em.dataset.eatmeal);
   const add = e.target.closest("[data-meal]"); if (add){ pendingMeal = +add.dataset.meal; return searchSheet(); }
   const more = e.target.closest("[data-more]"); if (more) return mealMenu(+more.dataset.more);
   const ate = e.target.closest("[data-ate]"); if (ate) return confirmPlanned(ate.dataset.ate);
@@ -428,7 +439,7 @@ function quickSheet({entry, meal, name} = {}){
   openSheet(`<h2>${e ? "Editar registro" : planning ? `Planejar · ${esc(dateLabel(curDate))}` : "Adição rápida"}</h2><div class="sub">${e ? `Registro sem produto vinculado${e.grams ? ` · ${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}` : ""}${e.est ? " · valores estimados" : ""}${e.by === "claude" ? " · lançado pelo Claude" : ""}.` : planning ? "Só as calorias. Não conta até você tocar em Comi no dia." : "Pra quando você só sabe as calorias: restaurante, algo que comeu fora…"}</div>
     <label class="f">O que foi? (opcional)</label><input type="text" id="qName" value="${esc(e?.name || name || "")}" placeholder="ex: Almoço no restaurante">
     <label class="f">Calorias</label><div class="grams"><input type="number" inputmode="decimal" id="qK" value="${v("kcal")}" placeholder="0"><span class="u">kcal</span></div>
-    <div class="grid3">${[["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) => `<div><label class="f">${l} (g)</label><input type="number" inputmode="decimal" id="q_${k}" value="${v(k)}" placeholder="opcional"></div>`).join("")}</div>
+    <div class="grid3">${MACROS.map(([k, , l]) => `<div><label class="f">${macroTag(k)}${l} (g)</label><input type="number" inputmode="decimal" id="q_${k}" value="${v(k)}" placeholder="opcional"></div>`).join("")}</div>
     <label class="f">Refeição</label>
     <div class="quick" id="mealPick">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === m ? "on" : ""}">${x}</button>`).join("")}</div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="qSave">${e ? "Salvar" : planning ? "Planejar" : "Adicionar"}</button></div>

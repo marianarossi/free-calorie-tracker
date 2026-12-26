@@ -7,7 +7,7 @@ const TDEE_WINDOW = 28;
 
 /* ---------- calendário de hábitos ---------- */
 let calMonth = today().slice(0, 7); // "AAAA-MM"
-const HABITS = [["train", "Treino", "--lime"], ["water", "Água", "--water"], ["log", "Registro", "--carb"]];
+const HABITS = [["train", "Treino", "--train"], ["water", "Água", "--water"], ["log", "Registro", "--move"]];
 function renderCal(){
   const t = today(), [y, m] = calMonth.split("-").map(Number), first = `${calMonth}-01`;
   const days = new Date(y, m, 0).getDate(), lead = (parseYmd(first).getDay() + 6) % 7, logged = loggedDates();
@@ -123,14 +123,13 @@ function renderProgress(){
     ["target", "Dentro da meta", logged.length ? `${inGoal}<small>/${logged.length}</small>` : "—", "dias", logged.length ? `${fmt(inGoal / logged.length * 100, 0)}% dos dias registrados` : "sem registros"],
     ["flame", "Sequência", st.cur, st.cur === 1 ? "dia" : "dias", `recorde: ${st.best} ${st.best === 1 ? "dia" : "dias"}`],
     ["prot", "Proteína média", logged.length ? fmt(avg("prot"), 0) : "—", "g/dia", `meta ${fmt(G.prot, 0)} g`],
-  ].map(([ic, l, v, u, s], i) => `<div class="tile${i === 2 && st.cur >= 3 ? " hot" : ""}">${ic === "prot" ? `<i class="dot" style="background:var(--prot)"></i>` : icon(ic)}<span>${l}</span><b>${v}<small> ${u}</small></b><em>${s}</em></div>`).join("");
+  ].map(([ic, l, v, u, s]) => `<div class="tile"><span>${ic === "prot" ? macroTag("prot") : icon(ic)}${l}</span><b>${v}<small> ${u}</small></b><em>${s}</em></div>`).join("");
 
   $("#pchart").innerHTML = logged.length ? kcalBars(rows, g) : `<div class="empty">Sem registros nesse período ainda.</div>`;
 
   const pk = logged.reduce((s, r) => s + r.prot * 4, 0), ck = logged.reduce((s, r) => s + r.carb * 4, 0), fk = logged.reduce((s, r) => s + r.gord * 9, 0), sum = pk + ck + fk;
-  $("#pmacros").innerHTML = sum ? `<div class="donut-wrap">${donut([[pk, "--prot"], [ck, "--carb"], [fk, "--gord"]])}
-    <div class="legend">${[["Proteína", pk, "prot", 4], ["Carboidratos", ck, "carb", 4], ["Gorduras", fk, "gord", 9]].map(([l, v, k, f]) =>
-      `<div><i style="background:var(--${k})"></i><span>${l}</span><b>${fmt(v / sum * 100, 0)}%</b><small>${fmt(v / f / logged.length, 0)} g/dia</small></div>`).join("")}</div></div>`
+  $("#pmacros").innerHTML = sum ? `<div class="pmac">${[["prot", pk, 4], ["carb", ck, 4], ["gord", fk, 9]].map(([k, v, f]) => { const a = v / f / logged.length, gv = G[k] || NUTS.find(n => n.k === k).goal;
+      return `<div style="--c:var(--${k})">${macroTag(k)}<span>${MACROS.find(m => m[0] === k)[2]}</span><b>${fmt(a, 0)}<small>/${fmt(gv, 0)}g</small></b><em>${fmt(v / sum * 100, 0)}% das kcal</em><div class="gbar">${goalBar(a, gv)}</div></div>`; }).join("")}</div>`
     : `<div class="empty">Sem dados de macros nesse período.</div>`;
 
   const foods = new Map();
@@ -178,12 +177,6 @@ function kcalBars(rows, g){
   const lab = (i, a = "middle") => `<text x="${L + i * bw + bw / 2}" y="${H - 6}" text-anchor="${a}">${n <= 7 ? WEEKDAYS[parseYmd(rows[i].d).getDay()] : fmtDay(rows[i].d)}</text>`;
   s += n <= 7 ? rows.map((_, i) => lab(i)).join("") : lab(0, "start") + lab(Math.floor(n / 2)) + lab(n - 1, "end");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calorias por dia">${s}</svg><div class="note" style="margin:4px 0 0">Toque numa barra pra abrir o dia</div>`;
-}
-function donut(parts){
-  const r = 38, C = 2 * Math.PI * r, sum = parts.reduce((s, p) => s + p[0], 0);
-  let off = 0, h = "";
-  for (const [v, c] of parts){ const len = v / sum * C; if (len > 0) h += `<circle cx="50" cy="50" r="${r}" fill="none" stroke="var(${c})" stroke-width="16" stroke-dasharray="${Math.max(0, len - 2)} ${C}" stroke-dashoffset="${-off}"/>`; off += len; }
-  return `<svg class="donut" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${h}</g></svg>`;
 }
 /* Gasto real ≈ média ingerida − tendência do peso × 7700 kcal/kg.
    Fica de fora: as primeiras semanas depois da 1ª pesagem (perde-se muita água e glicogênio, o que faria o gasto

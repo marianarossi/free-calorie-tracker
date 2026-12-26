@@ -27,17 +27,18 @@ App web (PWA) pra registrar o que você come e o seu peso, feito pra produtos ve
 - **Progresso**: séries por músculo na semana (alvo 10–20), histórico de treinos com o dia do ciclo e gráfico de força (1RM estimado) por exercício. O treino marca o hábito do dia sozinho
 
 **Acompanhar**
-- Totais do dia com anel por origem das calorias (proteína/carbo/gordura) e metas ajustáveis
+- Resumo do dia em barras: calorias e, embaixo, **P** (vermelho), **C** (verde) e **G** (amarelo), a cor cheia é o que já foi, a mais fraca é o que falta, e o que passou da meta fica hachurado. A mesma letra colorida aparece em cada alimento, na busca e na hora de pôr a quantidade
+- **Diário em duas formas** (Ajustes → Aparência): **Simples**, com peso e treino em dois blocos e as refeições só com o total de macros, ou **Linha do tempo**, com pesagem, treino e refeições em ordem de horário; o check da refeição confirma de uma vez o que estava planejado
 - **Calculadora de metas** (Mifflin-St Jeor + atividade + objetivo → calorias e macros)
 - **Aba Progresso**: calorias por dia × meta, média, dias dentro da meta, sequência de dias registrados, distribuição de macros, alimentos que mais pesam e **gasto calórico real estimado** (cruza o que você comeu com a tendência do peso)
 - **De onde veio cada nutriente**: toque em Proteína, Carbo, Gordura, Comido ou nas barras de açúcares, saturadas, fibras e sal pra ver o que você comeu que deu aquele total (por item e por refeição)
-- **Hábitos**: cartão do dia com treino (musculação com os **músculos treinados**, cardio…; o Progresso mostra quantas vezes cada músculo nas últimas 4 semanas e há quanto tempo), meta de água e registro, e um **calendário do mês** que vai se preenchendo; **sequência 🔥** de dias seguidos registrando, com comemoração nos marcos
+- **Hábitos**: treino (musculação com os **músculos treinados**, cardio…; o Progresso mostra quantas vezes cada músculo nas últimas 4 semanas e há quanto tempo), meta de água e registro, e um **calendário do mês** que vai se preenchendo; **sequência 🔥** de dias seguidos registrando, com comemoração nos marcos
 - **Ciclo menstrual**: registre início e fim no calendário; o diário mostra o dia do ciclo, o gráfico de peso marca os dias de menstruação (retenção de água), a previsão aparece depois de 3 ciclos completos e há um aviso discreto para ciclos longos (> 35 dias) ou ausentes (> 90 dias)
 - **Passos e sono do iPhone / Apple Watch** (opcional, com a sincronização ligada): um Atalho do iPhone lê o app Saúde e manda pro repositório de dados, que junta tudo num `saude.json`. O app mostra passos e sono no Diário e no Progresso (médias, noites curtas, sono profundo e REM). Fica num arquivo separado e só é lido pelo app, então não interfere nos registros
 - **Tracker de peso** com gráfico, média de 7 dias, IMC, progresso até o peso meta e **previsão de quando você chega lá**
 
 **Resto**
-- Tema claro/escuro/automático, funciona offline e pode ser instalado na tela inicial
+- Tema claro/escuro/automático em 4 cores (Grafite, Azul-noite, Floresta, Ameixa), funciona offline e pode ser instalado na tela inicial
 - Backup em JSON (exportar/importar), com lembrete quando faz tempo que você não exporta
 
 Os dados ficam no seu aparelho (localStorage). Nada vai pra servidor nenhum além das consultas ao Open Food Facts, a não ser que você ligue a sincronização.
@@ -51,7 +52,8 @@ Sem build: HTML, CSS e JS puros. Os scripts em `js/` são clássicos (`defer`) e
 Ao adicionar alimentos genéricos em `foods.js`, coloque sempre **no final**: o id é `gen-<posição>`.
 A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id).
 Coleções novas nos dados entram em `normalize` e `mergeDocs` (`core.js`), `toDoc`/`DOC_ORDER` (`sync.js`) e em `NEW_KEYS`, que protege contra versões antigas que ainda não conhecem a chave.
+Cores: tudo sai das variáveis no topo do `style.css` (`data-theme` e `data-palette` no `<html>`). `--prot`, `--carb` e `--gord` são só pra macros; o componente é `macroChips` (`core.js`).
 Ao mudar arquivos do app, suba a versão de `CACHE` em `sw.js`.
 
 ## Créditos
-Leitura de código: [ZXing](https://github.com/zxing-js/library) (Apache-2.0) ou `BarcodeDetector` nativo. Dados de produtos: Open Food Facts (ODbL). Fonte: [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (SIL Open Font License).
+Leitura de código: [ZXing](https://github.com/zxing-js/library) (Apache-2.0) ou `BarcodeDetector` nativo. Dados de produtos: Open Food Facts (ODbL). Fontes: [Instrument Sans](https://github.com/Instrument/instrument-sans) e [Martian Mono](https://github.com/evilmartians/mono) (SIL Open Font License).

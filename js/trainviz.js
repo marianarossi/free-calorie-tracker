@@ -9,7 +9,7 @@ function wKind(w){
   if (w.quick || w.items.some(it => doneSets(it).length)) return "musc";
   return (w.cardio || []).some(c => c.type === "natacao") ? "swim" : "cardio";
 }
-const KINDS = {musc: ["Musculação", "dumbbell", "--accent"], swim: ["Natação", "swim", "--water"], cardio: ["Cardio", "run", "--carb"]};
+const KINDS = {musc: ["Musculação", "dumbbell", "--train"], swim: ["Natação", "swim", "--water"], cardio: ["Cardio", "run", "--move"]};
 const STEP_GOAL = () => +S.settings.stepGoal || 8000;
 
 /** números do treino (o que o relógio mandou e o que o app conta) */
@@ -41,11 +41,11 @@ function activityHTML(r){
   const todayW = workoutsSorted().filter(w => w.date === t && wHasData(w));
   const min = todayW.reduce((n, w) => n + wMinutes(w), 0), kcal = todayW.reduce((n, w) => { const s = wStats(w); return n + (s.kcal || s.kcalEst); }, 0);
   const days = Object.keys(S.train).filter(d => d >= mon && d <= t).length, goalDays = r?.days.length || 5;
-  const vals = [{c: "--per", p: steps != null ? steps / STEP_GOAL() : 0}, {c: "--lime", p: min / 45}, {c: "--water", p: days / goalDays}];
+  const vals = [{c: "--per", p: steps != null ? steps / STEP_GOAL() : 0}, {c: "--train", p: min / 45}, {c: "--water", p: days / goalDays}];
   return `<div class="card actcard">${ringsSVG(vals)}
     <div class="actv">
       <div style="--c:var(--per)"><span>${icon("foot")} Passos</span><b>${steps != null ? fmtSteps(steps) : "—"}<small>/${fmtSteps(STEP_GOAL())}</small></b></div>
-      <div style="--c:var(--lime)"><span>${icon("clock")} Treino hoje</span><b>${min}<small> min</small>${kcal ? `<small> · ${kcal} kcal</small>` : ""}</b></div>
+      <div style="--c:var(--train)"><span>${icon("clock")} Treino hoje</span><b>${min}<small> min</small>${kcal ? `<small> · ${kcal} kcal</small>` : ""}</b></div>
       <div style="--c:var(--water)"><span>${icon("cal")} Semana</span><b>${days}<small>/${goalDays} dias</small></b></div>
     </div></div>`;
 }
@@ -118,7 +118,7 @@ function suggestHTML(r, sg, doneToday){
     return `<div class="hero thero sug"><small>${icon("spark")} sugestão de hoje</small><b>${title}</b>
       ${sg.mode === "done" && doneToday.length ? `<div class="tprev">${esc(doneToday.map(w => w.name).join(", "))}. Amanhã: ${esc(sg.nd.name)}.</div>` : ""}
       ${whyH}
-      ${sg.mode === "done" ? "" : `<button class="btn lime full big" data-t="swim">${icon("swim")} Registrar natação</button>`}
+      ${sg.mode === "done" ? "" : `<button class="btn hi full big" data-t="swim">${icon("swim")} Registrar natação</button>`}
       <button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">${icon("dumbbell")} ${sg.mode === "done" ? "Treinar de novo" : "Treinar mesmo assim"}: ${esc(sg.nd.name)}</button>
       ${chips}</div>`;
   }
@@ -127,7 +127,7 @@ function suggestHTML(r, sg, doneToday){
     <div class="tprev">${esc(names.slice(0, 4).join(" · "))}${names.length > 4 ? ` <span>+${names.length - 4}</span>` : ""}</div>
     <div class="tmeta">${p.items.length} exercícios · ${daySets(p)} séries</div>
     ${whyH}
-    <button class="btn lime full big" data-t="start" data-day="${p.id}">${icon("dumbbell")} Começar</button>
+    <button class="btn hi full big" data-t="start" data-day="${p.id}">${icon("dumbbell")} Começar</button>
     ${p !== sg.nd ? `<button class="btn ghostl full" data-t="start" data-day="${sg.nd.id}">Seguir a ordem: ${esc(sg.nd.name)}</button>` : ""}
     <button class="btn ghostl full" data-t="quick" data-day="${p.id}">${icon("check")} Já fiz, só marcar como feito</button>
     ${chips}</div>`;
@@ -200,19 +200,19 @@ function workoutSummaryHTML(w){
   const ats = w.items.flatMap(it => doneSets(it).map(x => +x.at || 0)).filter(Boolean);
   const hhmm = ms => new Date(ms).toLocaleTimeString("pt-PT", {hour: "2-digit", minute: "2-digit"});
   const range = ats.length >= 2 ? `${hhmm(Math.min(...ats))}–${hhmm(Math.max(...ats))}` : "";
-  const tile = (l, v, u = "", cc = col) => v == null || v === "" || v === 0 ? "" : `<div class="st" style="--c:var(${cc})"><span>${l}</span><b>${v}<small>${u}</small></b></div>`;
+  const tile = (l, v, u = "") => v == null || v === "" || v === 0 ? "" : `<div class="st"><span>${l}</span><b>${v}<small>${u}</small></b></div>`;
   const pace = s.swim ? swimPace(s.swim).replace(" /100 m", "") : "";
   const tiles = [
-    tile("Tempo", s.min || null, " min", "--accent"),
-    s.kcal ? tile("Kcal ativas", s.kcal, "", "--per") : tile("Kcal estimadas", s.kcalEst ? "≈" + s.kcalEst : null, "", "--per"),
-    tile("Kcal totais", s.kcalTotal || null, "", "--per"),
-    tile("FC média", s.hr, " bpm", "--warn"),
-    tile("Distância", s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km", "--water"),
-    tile("Ritmo", pace, " /100 m", "--water"),
-    tile("Séries", s.sets || null, "", "--accent"),
-    tile("Exercícios", s.ex || null, "", "--accent"),
-    tile("Recordes", s.prs || null, "", "--carb"),
-    tile("Esforço", s.effort, "/10", "--gord"),
+    tile("Tempo", s.min || null, " min"),
+    s.kcal ? tile("Kcal ativas", s.kcal, "") : tile("Kcal estimadas", s.kcalEst ? "≈" + s.kcalEst : null, ""),
+    tile("Kcal totais", s.kcalTotal || null, ""),
+    tile("FC média", s.hr, " bpm"),
+    tile("Distância", s.dist ? (s.distEst ? "~" : "") + (k === "swim" || s.dist < 1000 ? fmt(s.dist, 0) : fmt(s.dist / 1000, 2)) : null, k === "swim" || s.dist < 1000 ? " m" : " km"),
+    tile("Ritmo", pace, " /100 m"),
+    tile("Séries", s.sets || null, ""),
+    tile("Exercícios", s.ex || null, ""),
+    tile("Recordes", s.prs || null, ""),
+    tile("Esforço", s.effort, "/10"),
   ].filter(Boolean).join("");
   let laps = "";
   const sc = s.swim;

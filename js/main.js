@@ -5,7 +5,7 @@
 let tab = "diary";
 const VIEWS = {diary: renderDiary, train: renderTrain, progress: renderProgress, weight: renderWeight};
 document.querySelector(".tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); };
-$("#settingsTab").onclick = settingsSheet;
+document.addEventListener("click", e => { if (e.target.closest("[data-settings]")) settingsSheet(); });
 function setTab(t){
   if (t !== tab) window.scrollTo(0, 0);
   if (t === "train" && t !== tab) trainEnter(); // ao entrar na aba, mostra o treino em andamento

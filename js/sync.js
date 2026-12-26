@@ -8,7 +8,7 @@
    O token fica só neste aparelho (localStorage), nunca no arquivo.
    ========================================================= */
 const SYNC_KEY = "meudia:sync", BASE_KEY = "meudia:syncbase";
-const LOCAL_ONLY = ["theme", "lastExport"]; // ajustes que são de cada aparelho
+const LOCAL_ONLY = ["theme", "palette", "diary", "lastExport"]; // ajustes que são de cada aparelho
 let syncBusy = false, syncAgain = false, syncTimer = null, syncState = "idle";
 
 function syncCfg(){ try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch { return null; } }

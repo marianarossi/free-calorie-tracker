@@ -20,7 +20,6 @@ const NUTS = [
 const DEFAULT_GOALS = Object.fromEntries(NUTS.map(n => [n.k, n.goal]));
 const MEALS = ["Café da manhã", "Almoço", "Lanche", "Jantar", "Outros"];
 const MEAL_ICONS = ["sun", "bowl", "apple", "moon", "cookie"];
-const MEAL_COLORS = ["--carb", "--accent", "--gord", "--prot", "--fib"];
 const KCAL_PER_KG = 7700;
 const OFF = "https://world.openfoodfacts.org";
 const OFF_FIELDS = "code,product_name,product_name_pt,generic_name_pt,brands,nutriments,serving_quantity,serving_size,quantity,product_quantity_unit,image_front_small_url,nutriscore_grade,nova_group";
@@ -43,6 +42,16 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const icon = (n, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const fmtDay = (s, o = {day: "numeric", month: "short"}) => parseYmd(s).toLocaleDateString("pt-BR", o).replace(/\./g, "");
+
+/* ---------- macros na tela: a letra na cor + o número, igual em todo lugar ---------- */
+const MACROS = [["prot", "P", "Proteína"], ["carb", "C", "Carbo"], ["gord", "G", "Gordura"]];
+const macroTag = k => { const l = MACROS.find(m => m[0] === k)[1]; return `<i class="mq ${l.toLowerCase()}" aria-hidden="true">${l}</i>`; };
+/** 🔥 635 [P] 35 [C] 90 [G] 15 — n = nutrientes; kcal: mostra as calorias antes; dec: casas decimais */
+function macroChips(n, {kcal = false, dec = 0} = {}){
+  const v = k => { const x = num(n?.[k]); return x == null ? "–" : fmt(x, dec); };
+  return `<span class="mch">${kcal ? `<span title="Calorias">${icon("flame")}${v("kcal")}</span>` : ""}${MACROS.map(([k, , l]) =>
+    `<span title="${l}">${macroTag(k)}<span class="vhs">${l} </span>${v(k)}</span>`).join("")}</span>`;
+}
 
 function scaleNuts(per100, g){ const o = {}; for (const n of NUTS){ const v = num(per100?.[n.k]); o[n.k] = v == null ? null : v * g / 100; } return o; }
 function totals(list){ const t = Object.fromEntries(NUTS.map(n => [n.k, 0])); for (const e of list) for (const n of NUTS){ const v = num(e.n?.[n.k]); if (v != null) t[n.k] += v; } return t; }
@@ -67,7 +76,7 @@ function regress(pts){
 /* ---------- armazenamento local ---------- */
 const KEY = "meudia:v1";
 const DEFAULT_MEAL_TIMES = ["08:00", "13:00", "17:00", "20:00"]; // café, almoço, lanche, jantar (Outros sem horário)
-const DEFAULT_SETTINGS = {theme: "auto", waterGoal: 2000, waterStep: 250, lastExport: null, mealTimes: DEFAULT_MEAL_TIMES};
+const DEFAULT_SETTINGS = {theme: "dark", palette: "grafite", diary: "simples", waterGoal: 2000, waterStep: 250, lastExport: null, mealTimes: DEFAULT_MEAL_TIMES};
 function normalize(d){
   const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
   const arr = v => Array.isArray(v) ? v : [];
@@ -349,9 +358,9 @@ function makeEntry(id, p, grams, meal, date, {cooked = false, planned = false} =
   if (p.est) e.est = true; // comida de fora com valores típicos: fica marcada como estimada (≈)
   return e;
 }
-function thumb(p, fallback = "🍽️"){
+function thumb(p){
   if (p?.image) return `<img src="${esc(p.image)}" alt="" loading="lazy" class="thumb">`;
-  return `<div class="thumb">${p?.recipe ? "🍲" : p?.generic ? "🥗" : fallback}</div>`;
+  return `<div class="thumb">${icon(p?.recipe ? "pot" : p?.generic ? "bowl" : "box")}</div>`;
 }
 function badges(p){
   let h = "";
@@ -469,7 +478,7 @@ function celebrate(){
   buzz([20, 40, 20]);
   if (REDUCED_MOTION.matches) return;
   const box = document.createElement("div"); box.className = "confetti";
-  const cols = ["var(--lime)", "var(--prot)", "var(--carb)", "var(--gord)", "var(--water)"];
+  const cols = ["var(--accent)", "var(--prot)", "var(--carb)", "var(--gord)", "var(--water)"];
   for (let i = 0; i < 28; i++){
     const s = document.createElement("i");
     s.style.cssText = `left:${50 + (Math.random() - .5) * 30}%;background:${cols[i % cols.length]};--dx:${(Math.random() - .5) * 340}px;--dy:${-160 - Math.random() * 260}px;--r:${Math.random() * 720 - 360}deg;animation-delay:${Math.random() * 80}ms`;

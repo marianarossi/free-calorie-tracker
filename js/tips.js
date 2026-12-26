@@ -10,8 +10,8 @@
      ({id, date, ate?, title, text, cat, by: "claude"}).
    - Como está hoje: fome e energia de 1 a 5 em S.days[data] (o Claude também grava).
    ========================================================= */
-const TIP_CATS = {dieta: ["Comida", "--carb", "bowl"], treino: ["Treino", "--accent", "dumbbell"], saude: ["Saúde", "--prot", "bolt"],
-  ciclo: ["Ciclo", "--per", "drop"], sono: ["Sono", "--fib", "moon"], agua: ["Água", "--water", "drop"], humor: ["Como você está", "--gord", "note"]};
+const TIP_CATS = {dieta: ["Comida", "--muted", "bowl"], treino: ["Treino", "--train", "dumbbell"], saude: ["Saúde", "--move", "bolt"],
+  ciclo: ["Ciclo", "--per", "drop"], sono: ["Sono", "--sleep", "moon"], agua: ["Água", "--water", "drop"], humor: ["Como você está", "--muted", "note"]};
 const TIPS_HIDE_KEY = "meudia:tipsHide";
 const minKcal = () => num(S.profile.minKcal) || 0;
 function tipsHidden(){ try { return JSON.parse(localStorage.getItem(TIPS_HIDE_KEY)) || {}; } catch { return {}; } }
@@ -185,6 +185,7 @@ function proteinIdeas(left, kcalLeft){
 function renderInsights(){
   const el = $("#insights"); if (!el) return;
   const d = curDate, t = today();
+  const pend = $("#pending"); pend.innerHTML = "";
   if (d > t || diaryMode === "week"){ el.innerHTML = ""; return; }
   let h = "";
   // pendências (só em Hoje)
@@ -193,7 +194,7 @@ function renderInsights(){
     const y = addDays(t, -1), yl = dayEntries(y).filter(e => !e.planned), yk = totals(yl).kcal, floor = minKcal() || 1200;
     const yLow = yl.length && yk < floor - 200 && !dayInfo(y).completo && !tipsHidden()["low@" + y];
     if (stale.length || yLow){
-      h += `<div class="card pend"><div class="ch">${icon("cal")} Ficou pendente</div>
+      pend.innerHTML = `<div class="card pend"><div class="ch">${icon("cal")} Ficou pendente</div>
         ${yLow ? `<div class="prow2"><span><b>Ontem fechou em ${fmt(yk, 0)} kcal</b><small>Faltou registrar alguma coisa? Dias incompletos atrapalham o gasto real.</small></span>
           <div class="pacts"><button class="btn sm sec" data-pd="open" data-day="${y}">Registrar</button><button class="btn sm sec" data-pd="ok" data-day="${y}">Foi isso</button></div></div>` : ""}
         ${stale.slice(0, 6).map(e => `<div class="prow2"><span><b>${esc(e.name.split(" · ")[0])}</b><small>planejado ${esc(relDay(e.date))} · ${MEALS[e.meal ?? 4].toLowerCase()}${e.vague ? "" : ` · ${fmt(e.n?.kcal, 0)} kcal`}</small></span>
@@ -208,8 +209,8 @@ function renderInsights(){
     const hr = new Date().getHours();
     if (G.prot && eaten.length && left >= 25 && hr >= 12){
       const ideas = proteinIdeas(left, kLeft);
-      h += `<div class="card protc"><div class="protc-h"><i style="--c:var(--prot)">${icon("bolt")}</i><span><b>Faltam ${fmt(left, 0)} g de proteína</b><small>${plan.length ? "já contando o planejado · " : ""}sobram ${fmt(Math.max(0, kLeft), 0)} kcal</small></span></div>
-        ${ideas.length ? `<div class="pideas">${ideas.map(x => `<button data-pd="plan" data-pid="${esc(x.id)}" data-g="${x.grams}" data-cooked="${x.cooked ? 1 : ""}"><b>${esc(x.p.name)}</b><small>${fmt(x.grams, 0)} ${esc(x.p.unit || "g")} · ${fmt(x.prot, 0)} g prot · ${fmt(x.kcal, 0)} kcal</small><em>${icon("plus")} planejar</em></button>`).join("")}</div>`
+      h += `<div class="card protc"><div class="protc-h">${macroTag("prot")}<span><b>Faltam ${fmt(left, 0)} g de proteína</b><small>${plan.length ? "já contando o planejado · " : ""}sobram ${fmt(Math.max(0, kLeft), 0)} kcal</small></span></div>
+        ${ideas.length ? `<div class="pideas">${ideas.map(x => `<button data-pd="plan" data-pid="${esc(x.id)}" data-g="${x.grams}" data-cooked="${x.cooked ? 1 : ""}"><b>${esc(x.p.name)}</b><small>${fmt(x.grams, 0)} ${esc(x.p.unit || "g")} · ${fmt(x.kcal, 0)} kcal</small><em>${macroTag("prot")}${fmt(x.prot, 0)} g ${icon("plus")}</em></button>`).join("")}</div>`
           : `<div class="note" style="text-align:left">Ideias: leite proteico, whey, frango, atum, ovos, skyr ou cottage.</div>`}</div>`;
     }
   }
@@ -223,7 +224,7 @@ function renderInsights(){
   el.innerHTML = h;
   el._tips = tips;
 }
-$("#insights")?.addEventListener("click", e => {
+for (const id of ["#pending", "#insights"]) $(id)?.addEventListener("click", e => {
   const b = e.target.closest("[data-pd],[data-tip]"); if (!b) return;
   const el = $("#insights");
   if (b.dataset.tip){ const x = (el._tips || []).find(t => t.id === b.dataset.tip); if (x) tipSheet(x, curDate); return; }

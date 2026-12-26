@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark" data-palette="grafite">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Meu Dia</title>
 <meta name="description" content="Contador de calorias e nutrientes com leitor de código de barras, receitas, água, treino e tracker de peso.">
-<meta name="theme-color" content="#F3EEE4">
+<meta name="theme-color" content="#232326">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,7 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preload" href="vendor/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="vendor/fonts/martian-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* tema antes de desenhar, pra não piscar (o applyTheme confirma depois) */
+try{if(localStorage.getItem("meudia:design")==="2"){var s=JSON.parse(localStorage.getItem("meudia:v1")).settings,h=document.documentElement;h.dataset.theme=s.theme==="light"||s.theme==="dark"?s.theme:matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";h.dataset.palette=s.palette||"grafite"}}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -76,60 +79,45 @@
       <button class="titlebtn" id="dateBtn" aria-label="Escolher data"><small id="dateSub"></small><h1 id="dateLabel">Hoje</h1></button>
       <input type="date" id="datePick" class="vh" tabindex="-1" aria-hidden="true">
       <div class="top-actions">
-        <button class="pill hidden" id="todayBtn">Hoje</button>
         <button class="streak" id="streakBtn" aria-label="Sequência de dias registrando"></button>
-        <button class="round" id="quickBtn" aria-label="Adição rápida (só calorias)"><svg class="ic"><use href="#i-bolt"/></svg></button>
+        <button class="round" data-settings aria-label="Ajustes"><svg class="ic"><use href="#i-sliders"/></svg></button>
       </div>
     </header>
 
-    <div class="seg sm dmode" id="diaryMode"><button data-mode="day" class="on" aria-pressed="true">Dia</button><button data-mode="week" aria-pressed="false">Semana</button></div>
+    <div class="subbar"><div class="seg sm dmode" id="diaryMode"><button data-mode="day" class="on" aria-pressed="true">Dia</button><button data-mode="week" aria-pressed="false">Semana</button></div><button class="pill hidden" id="todayBtn">Voltar pra hoje</button></div>
 
     <div id="weekPlan" class="hidden"></div>
 
     <div id="dayView">
     <div class="week" id="week"></div>
 
-    <button class="searchbar" id="searchBtn"><svg class="ic"><use href="#i-search"/></svg><span>Buscar alimento, marca, receita…</span></button>
-
     <div class="hero" id="hero">
-      <div class="hero-top">
-        <div class="ring">
-          <svg viewBox="0 0 140 140" aria-hidden="true">
-            <circle class="trk" cx="70" cy="70" r="60"/>
-            <circle class="seg plan" id="segPl" cx="70" cy="70" r="60"/>
-            <circle class="seg" id="segK" cx="70" cy="70" r="60" style="stroke:var(--lime)"/>
-            <circle class="seg" id="segP" cx="70" cy="70" r="60" style="stroke:var(--prot)"/>
-            <circle class="seg" id="segC" cx="70" cy="70" r="60" style="stroke:var(--carb)"/>
-            <circle class="seg" id="segG" cx="70" cy="70" r="60" style="stroke:var(--gord)"/>
-          </svg>
-          <div class="c"><b id="kcalBig">0</b><span id="kcalLbl">kcal restantes</span></div>
-        </div>
-        <div class="hero-side">
-          <div><span>Meta</span><b id="hGoal">—</b></div>
-          <button data-nut="kcal" aria-label="Comido: ver de onde vêm as calorias"><span>Comido</span><b id="hEaten">—</b></button>
-          <div><span>Do dia</span><b id="hPct">—</b></div>
-        </div>
+      <div class="sumtop">
+        <button class="sumk" data-nut="kcal" aria-label="Calorias: ver de onde vieram"><small id="kcalLbl"></small><b id="kcalBig">0</b><span id="hGoal"></span></button>
       </div>
+      <div class="gbar kbar" id="kbar"></div>
+      <div class="mbars" id="macros"></div>
       <div class="hplan hidden" id="hPlan"></div>
-      <div class="macros" id="macros"></div>
       <button class="more" id="moreNuts"></button>
       <div class="bars hidden" id="bars"></div>
     </div>
 
-    <div id="insights"></div>
+    <div id="pending"></div>
+
+    <div class="searchrow">
+      <button class="searchbar" id="searchBtn"><svg class="ic"><use href="#i-search"/></svg><span>Buscar alimento, marca, receita…</span></button>
+      <button class="round" id="quickBtn" aria-label="Adição rápida (só calorias)"><svg class="ic"><use href="#i-bolt"/></svg></button>
+    </div>
+    <div id="shortcutsWrap" class="hidden"><div class="chips" id="shortcuts" aria-label="Atalhos"></div></div>
 
     <div class="card water" id="water"></div>
-    <div class="card habits" id="habits"></div>
-    <button class="card health hidden" id="health" aria-label="Passos e sono do iPhone"></button>
-
-    <div id="shortcutsWrap" class="hidden">
-      <div class="sec-title">Atalhos</div>
-      <div class="chips" id="shortcuts"></div>
-    </div>
-
+    <div class="dayhead" id="habits"></div>
     <div id="dayEmpty"></div>
     <div id="meals"></div>
     <div id="dayDone"></div>
+
+    <button class="card health hidden" id="health" aria-label="Passos e sono do iPhone"></button>
+    <div id="insights"></div>
     <div id="nag"></div>
     </div>
   </section>
@@ -142,14 +130,14 @@
 
   <!-- ===== PROGRESSO ===== -->
   <section id="view-progress" class="hidden">
-    <header class="top"><div class="titlebtn"><small>como você está indo</small><h1>Progresso</h1></div></header>
-    <div id="preview"></div>
-    <div class="card hcal" id="pcal"></div>
+    <header class="top"><div class="titlebtn"><small>como você está indo</small><h1>Progresso</h1></div><button class="round" data-settings aria-label="Ajustes"><svg class="ic"><use href="#i-sliders"/></svg></button></header>
     <div class="seg big" id="pRange"><button data-r="7">7 dias</button><button data-r="30" class="on">30 dias</button><button data-r="90">90 dias</button></div>
     <div class="tiles" id="ptiles"></div>
     <div class="card"><div class="ch">Calorias por dia</div><div id="pchart" class="chart"></div></div>
+    <div class="card"><div class="ch">Macros, média por dia</div><div id="pmacros"></div></div>
+    <div id="preview"></div>
     <div class="card dark-card" id="ptdee"></div>
-    <div class="card"><div class="ch">De onde vêm as calorias</div><div id="pmacros"></div></div>
+    <div class="card hcal" id="pcal"></div>
     <div class="card"><div class="ch">Mais calorias no período</div><div id="ptop"></div></div>
     <div class="card" id="pwaterWrap"><div class="ch">Água</div><div id="pwater"></div></div>
     <div class="card hidden" id="phealthWrap"><div class="ch">Passos e sono <small>do iPhone</small></div><div id="phealth"></div></div>
@@ -158,8 +146,8 @@
 
   <!-- ===== PESO ===== -->
   <section id="view-weight" class="hidden">
-    <header class="top"><div class="titlebtn"><small>sua tendência</small><h1>Peso</h1></div></header>
-    <div class="hero weight-hero">
+    <header class="top"><div class="titlebtn"><small>sua tendência</small><h1>Peso</h1></div><button class="round" data-settings aria-label="Ajustes"><svg class="ic"><use href="#i-sliders"/></svg></button></header>
+    <div class="hero">
       <div class="wstats" id="wstats"></div>
       <div id="wprog"></div>
     </div>
@@ -185,7 +173,6 @@
     <button class="fab" id="scanBtn" aria-label="Escanear código de barras"><svg class="ic"><use href="#i-scan"/></svg></button>
     <button data-tab="progress"><svg class="ic"><use href="#i-chart"/></svg><span>Progresso</span></button>
     <button data-tab="weight"><svg class="ic"><use href="#i-scale"/></svg><span>Peso</span></button>
-    <button id="settingsTab"><svg class="ic"><use href="#i-sliders"/></svg><span>Ajustes</span></button>
   </div>
 </nav>
 

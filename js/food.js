@@ -168,15 +168,16 @@ function portionSheet(id, p, opts = {}){
     <div class="grams"><button class="round" id="gMinus" aria-label="Menos">${icon("minus")}</button><input type="number" inputmode="decimal" id="gIn" value="${Math.round(grams0 * 10) / 10}"><span class="u">${esc(unit)}</span><button class="round" id="gPlus" aria-label="Mais">${icon("plus")}</button></div>
     <div class="quick" id="quick">${quick.map(q => `<button data-g="${q.g}">${esc(q.l)}${/\d\s*(g|ml)\b/.test(q.l) ? "" : ` · ${fmt(q.g, 0)} ${esc(unit)}`}</button>`).join("")}</div>
     ${pots().length && unit === "g" ? `<div class="potrow"><small class="muted">Pesou com o pote?</small><div class="quick sm" id="potPick">${pots().map(t => `<button data-pot="${esc(t.id)}">${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div><small class="muted" id="potHint"></small></div>` : ""}
+    <div class="macrosum" id="msum"></div>
     ${opts.pick ? "" : `<label class="f">Refeição${date !== today() ? ` · ${esc(dateLabel(date))}` : ""}</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>`}
-    <div class="macrosum" id="msum"></div>
     <details class="ntd"><summary>Tabela nutricional completa</summary><table class="nt" id="ntab"></table></details>
     <div class="row">${opts.back ? `<button class="btn sec" id="pBack">Voltar</button>` : `<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? "Adicionar à receita" : opts.confirm ? `${icon("check")} Comi` : opts.entryId ? "Salvar" : plan ? `${icon("cal")} Planejar` : "Adicionar"}</button></div>
     ${opts.pick || opts.entryId || plan ? "" : `<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
     ${opts.pick ? "" : `<div class="links">${p.recipe ? `<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
       : p.generic ? "" : `<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? `<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
   const rawOf = g => cooked ? g / yf : g;
+  const G = S.goals, had = totals(dayEntries(date).filter(e => e.id !== opts.entryId && (plan || !e.planned))); // o que o dia já tem, sem este item
   let tare = null; // pote escolhido: o número digitado é com o pote, o que conta é sem
   const netG = () => Math.max(0, (num($("#gIn").value) || 0) - (tare ? tare.g : 0));
   const upd = () => {
@@ -189,8 +190,9 @@ function portionSheet(id, p, opts = {}){
       $("#ckSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.ck === +cooked));
       $("#ckHint").textContent = cooked ? `≈ ${fmt(rawOf(g), 0)} ${unit} cru (rende ×${fmt(yf, 2)})` : "peso do rótulo";
     }
-    $("#msum").innerHTML = `<div class="mk"><b>${fmt(v.kcal, 0)}</b><span>kcal</span></div>` + [["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) =>
-      `<div class="mk" style="--c:var(--${k})"><b>${fmt(v[k], 1)}<small>g</small></b><span>${l}</span></div>`).join("");
+    const left = k => { if (opts.pick || !(G[k] > 0)) return ""; const d = Math.round(G[k] - had[k] - (v[k] || 0)); return `<small class="${d < 0 ? "over" : ""}">${d < 0 ? `${fmt(-d, 0)} acima` : `sobram ${fmt(d, 0)}`}${k === "kcal" ? " kcal no dia" : " g"}</small>`; };
+    $("#msum").innerHTML = `<div class="mk kc"><b>${fmt(v.kcal, 0)}<small> kcal</small></b>${left("kcal")}</div>` + MACROS.map(([k, , l]) =>
+      `<div class="mk"><span>${macroTag(k)}${l}</span><b>${fmt(v[k], 1)}<small>g</small></b>${left(k)}</div>`).join("");
     $("#ntab").innerHTML = `<tr><th></th><th>por 100${yf ? " cru" : ""}</th><th>${fmt(g, 0)} ${esc(unit)}${cooked ? " cozido" : ""}</th></tr>` + NUTS.map(n => `<tr><td>${n.sub ? "&nbsp;&nbsp;" : ""}${esc(n.n)}</td><td>${fmt(num(p.per100?.[n.k]), n.dec)}</td><td>${fmt(v[n.k], n.dec)} ${n.u}</td></tr>`).join("");
   };
   upd(); $("#gIn").oninput = upd;
@@ -357,7 +359,7 @@ function searchSheet(opts = {}){
 }
 function resRow(p){
   const tag = p.recipe ? `<span class="tag">receita</span>` : p.generic ? `<span class="tag">genérico</span>` : "";
-  return `<div class="res" data-rid="${esc(p.id)}">${thumb(p, "🛒")}<div class="nm"><div>${p.fav ? `<span class="fav-dot">${icon("star")}</span>` : ""}${esc(p.name)}${tag}</div><small>${esc(p.brand || "")}${badges(p)}</small></div><div class="k">${fmt(num(p.per100?.kcal), 0)}<small> kcal/100${esc(p.unit || "g")}</small></div></div>`;
+  return `<div class="res" data-rid="${esc(p.id)}">${thumb(p)}<div class="nm"><div>${p.fav ? `<span class="fav-dot">${icon("star")}</span>` : ""}${esc(p.name)}${tag}</div>${p.brand || badges(p) ? `<small>${esc(p.brand || "")}${badges(p)}</small>` : ""}${macroChips(p.per100)}</div><div class="k">${fmt(num(p.per100?.kcal), 0)}<small> kcal<br>por 100 ${esc(p.unit || "g")}</small></div></div>`;
 }
 
 /* ---------- meus produtos ---------- */
@@ -367,14 +369,14 @@ function myProductsSheet(){
     <div class="links" style="margin-bottom:6px"><button class="linkish" id="mpType">${icon("keyboard")} Digitar código</button><button class="linkish" id="mpNoCode">${icon("edit")} Produto sem código</button></div>
     <form class="sfield" onsubmit="return false">${icon("search")}<input type="search" id="mpIn" placeholder="Filtrar…" autocomplete="off"></form>
     <div id="mpList" class="results"></div>
-    ${S.combos.length ? `<div class="sec-title">Combos</div><div class="results">${S.combos.map(c => `<div class="res" data-cid="${esc(c.id)}"><div class="thumb">${icon("layers")}</div><div class="nm"><div>${esc(c.name)}</div><small>${c.items.length} itens · ${fmt(c.items.reduce((s, x) => s + (num(x.n?.kcal) || 0), 0), 0)} kcal</small></div><button class="round sm" data-delc="${esc(c.id)}" aria-label="Apagar combo">${icon("trash")}</button></div>`).join("")}</div>` : ""}
+    ${S.combos.length ? `<div class="sec-title">Combos</div><div class="results">${S.combos.map(c => `<div class="res" data-cid="${esc(c.id)}"><div class="thumb">${icon("layers")}</div><div class="nm"><div>${esc(c.name)}</div><small>${c.items.length} itens</small>${macroChips(totals(c.items), {kcal: true})}</div><button class="round sm" data-delc="${esc(c.id)}" aria-label="Apagar combo">${icon("trash")}</button></div>`).join("")}</div>` : ""}
     <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="mpRecipe">${icon("pot")} Nova receita</button></div>`);
   const list = () => {
     const q = norm($("#mpIn").value).trim();
     const items = Object.entries(S.products).map(([id, p]) => ({...p, id})).filter(p => !p.generic || p.fav)
       .filter(p => !q || norm(p.name + " " + (p.brand || "")).includes(q))
       .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.name.localeCompare(b.name));
-    $("#mpList").innerHTML = items.map(p => `<div class="res" data-mid="${esc(p.id)}">${thumb(p, "🛒")}<div class="nm"><div>${esc(p.name)}${p.recipe ? `<span class="tag">receita</span>` : ""}</div><small>${esc(p.brand || "")} ${fmt(num(p.per100?.kcal), 0)} kcal/100${esc(p.unit || "g")}</small></div>
+    $("#mpList").innerHTML = items.map(p => `<div class="res" data-mid="${esc(p.id)}">${thumb(p)}<div class="nm"><div>${esc(p.name)}${p.recipe ? `<span class="tag">receita</span>` : ""}</div><small>${p.brand ? esc(p.brand) + ", " : ""}por 100 ${esc(p.unit || "g")}</small>${macroChips(p.per100, {kcal: true})}</div>
       <button class="round sm star${p.fav ? " on" : ""}" data-fav="${esc(p.id)}" aria-label="Favorito">${icon("star")}</button>
       ${p.generic ? "" : `<button class="round sm" data-del="${esc(p.id)}" aria-label="Apagar">${icon("trash")}</button>`}</div>`).join("")
       || `<div class="empty">${q ? "Nada com esse nome." : "Nenhum produto salvo ainda. Escaneie algo!"}</div>`;
@@ -459,7 +461,7 @@ function recipeSheet(){
     $("#rTotal").placeholder = `soma: ${fmt(c.raw, 0)}`;
     if (/[+\-]/.test(d.totalExpr || "") && d.totalGrams) $("#rTotal").title = `= ${fmt(d.totalGrams, 0)} g`;
     $("#rSum").innerHTML = d.items.length
-      ? `<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g${/[+\-]/.test(d.totalExpr || "") && d.totalGrams ? " pronto (somando e tirando os potes)" : ""}<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b> · P ${fmt(c.sum.prot / c.servings)} · C ${fmt(c.sum.carb / c.servings)} · G ${fmt(c.sum.gord / c.servings)}${c.missing ? `<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
+      ? `<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g${/[+\-]/.test(d.totalExpr || "") && d.totalGrams ? " pronto (somando e tirando os potes)" : ""}<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b><br>${macroChips(scaleNuts(c.sum, 100 / c.servings), {dec: 1})}${c.missing ? `<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
       : "Adicione os ingredientes pra ver as calorias por porção.";
     $("#rItems").querySelectorAll(".ing").forEach((row, i) => { const p = getProduct(d.items[i].productId); if (p) row.querySelector("small").textContent = fmt(num(p.per100?.kcal) * d.items[i].grams / 100, 0) + " kcal"; });
   };
@@ -565,14 +567,16 @@ function comboSheet(cid){
   openSheet(`<h2>${esc(c.name)}</h2><div class="sub">Desmarque o que não comeu hoje ou ajuste as quantidades.</div>
     <div class="card flat" id="cbItems">${c.items.map((it, i) => `<label class="ing chk"><input type="checkbox" data-ck="${i}" checked><div class="nm"><div>${esc(it.name)}</div><small data-kc="${i}"></small></div>
       <input type="number" inputmode="decimal" class="mini" data-cg="${i}" value="${it.grams}"><span class="u">${esc(it.unit || "g")}</span></label>`).join("")}</div>
+    <div class="combosum" id="cbSum"></div>
     <label class="f">Refeição</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="cbAdd"></button></div>`);
   const sel = () => c.items.map((it, i) => ({it, on: $(`[data-ck="${i}"]`).checked, g: num($(`[data-cg="${i}"]`).value) || 0, i}));
   const upd = () => {
-    let k = 0, n = 0;
-    for (const s of sel()){ const v = nutsFor(s.it, s.g); $(`[data-kc="${s.i}"]`).textContent = `${fmt(v.kcal, 0)} kcal`; if (s.on && s.g > 0){ k += v.kcal || 0; n++; } }
-    $("#cbAdd").textContent = n ? `${plan ? "Planejar" : "Adicionar"} ${n} ${n === 1 ? "item" : "itens"} · ${fmt(k, 0)} kcal` : "Nada marcado";
+    let n = 0; const on = [];
+    for (const s of sel()){ const v = nutsFor(s.it, s.g); $(`[data-kc="${s.i}"]`).innerHTML = macroChips(v, {kcal: true}); if (s.on && s.g > 0){ n++; on.push({n: v}); } }
+    $("#cbSum").innerHTML = macroChips(totals(on), {kcal: true});
+    $("#cbAdd").textContent = n ? `${plan ? "Planejar" : "Adicionar"} ${n} ${n === 1 ? "item" : "itens"}` : "Nada marcado";
     $("#cbAdd").disabled = !n;
   };
   upd(); $("#cbItems").oninput = upd; $("#cbItems").onchange = upd;

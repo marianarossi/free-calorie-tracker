@@ -50,8 +50,8 @@ function reviewBody(r = reviewInfo()){
       ${row("Ciclo hoje", c && c.day <= 60 ? `dia ${c.day}${ph ? ` <small>${ph}</small>` : ""}` : "—")}
     </div>
     <div class="revs">${esc(sug)}</div>
-    <div class="note" style="text-align:left;margin:6px 0 0;color:var(--on-forest-2)">Peça ao Claude a revisão completa: ele cruza com o ciclo, o gasto real e o PLANO.md e registra o que vocês decidirem.</div>
-    ${r.pending ? `<button class="btn lime full" id="revDone" style="margin-top:10px">${icon("check")} Revisão feita</button>` : ""}`;
+    <div class="note" style="text-align:left;margin:6px 0 0;color:var(--muted)">Peça ao Claude a revisão completa: ele cruza com o ciclo, o gasto real e o PLANO.md e registra o que vocês decidirem.</div>
+    ${r.pending ? `<button class="btn hi full" id="revDone" style="margin-top:10px">${icon("check")} Revisão feita</button>` : ""}`;
 }
 function bindReview(){
   if ($("#revDone")) $("#revDone").onclick = () => { S.settings.lastReview = today(); save(); renderProgress(); toast("Revisão marcada como feita"); };

@@ -286,7 +286,7 @@ function trainDaySheet(date){
     ${ws.length ? `<div class="sub">Feito ${esc(label)}:</div><div class="card flat tdlist">${ws.map(wRow).join("")}</div>` : `<div class="sub">${date === today() ? "Pela ordem do seu plano, hoje é:" : "Pela ordem do plano, nesse dia seria:"}</div>`}
     ${sug ? `<div class="tdsug"><small>dia ${r.days.indexOf(sug) + 1} de ${r.days.length}</small><b>${esc(sug.name)}</b>
       <div class="tprev">${esc(sug.items.slice(0, 3).map(x => exInfo(x.ex)?.name || x.ex).join(" · "))}${sug.items.length > 3 ? ` +${sug.items.length - 3}` : ""}</div>
-      <button class="btn lime full big" data-q="${sug.id}">${icon("check")} Fiz esse treino</button>
+      <button class="btn hi full big" data-q="${sug.id}">${icon("check")} Fiz esse treino</button>
       <button class="btn ghostl full" data-reg="${sug.id}">${icon("dumbbell")} Registrar as séries</button></div>` : ""}
     <div class="sec-title">${ws.length ? "Fiz mais um" : "Fiz outro do plano"}</div>
     <div class="quick" id="tdOther">${others.map(d => `<button data-q="${d.id}">${r.days.indexOf(d) + 1} · ${esc(d.name)}</button>`).join("")}
@@ -324,7 +324,7 @@ function renderTrain(){
       <button class="round" id="tMenu" aria-label="Opções do treino">${icon("more")}</button>`;
     renderLogger(w);
   } else {
-    top.innerHTML = `<div class="titlebtn"><small>${esc(fmtDay(today(), {weekday: "long", day: "numeric", month: "long"}) + cycTxt)}</small><h1>Treino</h1></div>`;
+    top.innerHTML = `<div class="titlebtn"><small>${esc(fmtDay(today(), {weekday: "long", day: "numeric", month: "long"}) + cycTxt)}</small><h1>Treino</h1></div>${gearBtn()}`;
     renderTrainHome();
   }
 }
@@ -338,13 +338,13 @@ function renderTrainHome(){
     const n = wSetCount(open), ex = open.items.filter(it => doneSets(it).length).length, min = wMinutes(open);
     h += `<div class="hero thero"><small>treino em andamento</small><b>${esc(open.name)}</b>
       <div class="tprev">${ex} de ${open.items.length} exercícios · ${n} ${n === 1 ? "série" : "séries"}${min ? ` · ${min} min` : ""}</div>
-      <button class="btn lime full" data-t="continue">${icon("dumbbell")} Continuar</button></div>`;
+      <button class="btn hi full" data-t="continue">${icon("dumbbell")} Continuar</button></div>`;
   } else if (nd){
     h += suggestHTML(r, suggestToday(r), doneToday);
   } else {
     h += `<div class="hero thero"><small>comece por aqui</small><b>Seu plano de treino</b>
       <div class="tprev">Com o plano no app, registrar é só confirmar as séries: o app já traz o peso e as repetições da última vez.</div>
-      <button class="btn lime full" data-t="templates">${icon("layers")} Escolher um plano pronto</button>
+      <button class="btn hi full" data-t="templates">${icon("layers")} Escolher um plano pronto</button>
       <button class="btn ghostl full" data-t="blank">${icon("plus")} Montar o meu do zero</button></div>`;
   }
   h += `<div class="row3"><button class="btn sec" data-t="swim">${icon("swim")} Natação</button><button class="btn sec" data-t="cardio">${icon("run")} Cardio</button><button class="btn sec" data-t="free">${icon("plus")} Livre</button></div>`;
