@@ -24,16 +24,16 @@ async function initDetector(){
 async function startScanner(mode){
   scanMode = mode === "catalog" ? "catalog" : null;
   if (sheetOpen) closeSheet();
-  if (!navigator.mediaDevices?.getUserMedia){ return typeSheet("Este navegador não libera a câmera. Use uma foto ou digite o código."); }
+  if (!navigator.mediaDevices?.getUserMedia){ return typeSheet($t("Este navegador não libera a câmera. Use uma foto ou digite o código.")); }
   $("#scanner").classList.remove("hidden", "found");
   $("#scanner").classList.toggle("catalog", !!scanMode);
-  $("#scanMsg").textContent = scanMode ? "Cadastrar produto: aponte para o código" : "Aponte para o código de barras";
+  $("#scanMsg").textContent = scanMode ? $t("Cadastrar produto: aponte para o código") : $t("Aponte para o código de barras");
   scannerOpen = true; navOpen();
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: "environment"}, width: {ideal: 1920}, height: {ideal: 1080}}});
   } catch (e) {
     $("#scanner").classList.add("hidden"); scannerOpen = false;
-    return typeSheet(e?.name === "NotAllowedError" ? "Sem permissão pra câmera. Libere nas configurações do navegador, ou use foto/digite o código." : "Não consegui abrir a câmera. Use uma foto ou digite o código.");
+    return typeSheet(e?.name === "NotAllowedError" ? $t("Sem permissão pra câmera. Libere nas configurações do navegador, ou use foto/digite o código.") : $t("Não consegui abrir a câmera. Use uma foto ou digite o código."));
   }
   if (!scannerOpen){ stream.getTracks().forEach(t => t.stop()); stream = null; return; } // fechou antes da câmera abrir
   const v = $("#video"); v.srcObject = stream; await v.play().catch(() => {});
@@ -157,13 +157,13 @@ async function decodePhoto(file){
 }
 $("#photoInput").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  openSheet(`<h2>Lendo o código…</h2><div class="sub"><span class="spin"></span></div>`);
+  openSheet($t`<h2>Lendo o código…</h2><div class="sub"><span class="spin"></span></div>`);
   let code = null;
   try { code = await Promise.race([decodePhoto(f), new Promise(r => setTimeout(() => r(null), 15000))]); } catch {}
-  if (code) lookup(code); else typeSheet("Não consegui ler o código nessa foto. Tente uma foto mais perto, reta e com boa luz, ou digite os números.");
+  if (code) lookup(code); else typeSheet($t("Não consegui ler o código nessa foto. Tente uma foto mais perto, reta e com boa luz, ou digite os números."));
 };
 function typeSheet(msg){
-  openSheet(`<h2>${scanMode ? "Cadastrar por código" : "Digitar código"}</h2>${msg ? `<div class="warnbox">${esc(msg)}</div>` : `<div class="sub">Os números embaixo das barras.</div>`}
+  openSheet($t`<h2>${scanMode ? $t("Cadastrar por código") : $t("Digitar código")}</h2>${msg ? `<div class="warnbox">${esc(msg)}</div>` : $t`<div class="sub">Os números embaixo das barras.</div>`}
     <form id="cForm"><input type="tel" id="codeIn" inputmode="numeric" placeholder="ex: 5601234567890" autocomplete="off"></form>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="codeGo">Buscar</button></div>
     <button class="linkish planlink" id="codePhoto">${icon("image")} Escolher foto da galeria</button>`);

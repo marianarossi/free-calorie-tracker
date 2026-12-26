@@ -46,10 +46,12 @@ Os dados ficam no seu aparelho (localStorage). Nada vai pra servidor nenhum alé
 
 ## Código
 Sem build: HTML, CSS e JS puros. Os scripts em `js/` são clássicos (`defer`) e compartilham o escopo global, na ordem do `index.html`:
-`core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `workout.js` (aba Treino) → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
+`lang-en.js` + `i18n.js` (idioma) → `core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `workout.js` (aba Treino) → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
 
 Ao adicionar alimentos genéricos em `foods.js`, coloque sempre **no final**: o id é `gen-<posição>`.
-A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id).
+**Idioma** (Ajustes → Idioma): tudo em português, tudo em inglês ou personalizado (português com os exercícios em inglês, o padrão). No código os textos são em português, dentro de `$t("…")` ou ``$t`…` ``, e a tradução fica em `js/lang-en.js`, com o texto em português como chave: mudou um texto, mude a chave também (sem tradução, aparece o português). O que a pessoa escreveu nunca é traduzido.
+
+A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id). O nome em inglês vem primeiro e o em português fica em `pt`; a tela usa um ou outro conforme o idioma, e a busca acha pelos dois. A tela sempre mostra o nome atual do id, também nos treinos antigos.
 Coleções novas nos dados entram em `normalize` e `mergeDocs` (`core.js`), `toDoc`/`DOC_ORDER` (`sync.js`) e em `NEW_KEYS`, que protege contra versões antigas que ainda não conhecem a chave.
 Ao mudar arquivos do app, suba a versão de `CACHE` em `sw.js`.
 

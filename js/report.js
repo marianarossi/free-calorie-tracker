@@ -22,7 +22,7 @@ function periodStats(from, to){
 }
 function reviewHTML(){
   const r = reviewInfo(); if (!r) return "";
-  if (!r.pending && !r.soon) return `<button class="card revmini" id="revOpen">${icon("target")}<span><b>Próxima revisão de metas</b><small>${fmtDay(r.due, {day: "numeric", month: "long"})} · em ${r.daysTo} ${r.daysTo === 1 ? "dia" : "dias"}${r.last ? ` · última em ${fmtDay(r.last)}` : ""}</small></span>${icon("right")}</button>`;
+  if (!r.pending && !r.soon) return $t`<button class="card revmini" id="revOpen">${icon("target")}<span><b>Próxima revisão de metas</b><small>${fmtDay(r.due, {day: "numeric", month: "long"})} · em ${r.daysTo} ${r.daysTo === 1 ? $t("dia") : $t("dias")}${r.last ? $t` · última em ${fmtDay(r.last)}` : ""}</small></span>${icon("right")}</button>`;
   return `<div class="card dark-card rev">${reviewBody(r)}</div>`;
 }
 function reviewBody(r = reviewInfo()){
@@ -33,36 +33,36 @@ function reviewBody(r = reviewInfo()){
   const floor = num(S.profile.minKcal) || 0, inGoal = st.days.filter(x => x.kcal <= g * 1.05).length;
   const c = cycleInfo(), ph = cyclePhase(c);
   let sug;
-  if (pc == null) sug = "Ainda faltam pesagens pra comparar as 4 semanas.";
-  else if (pc > 1.1) sug = `Perda de ${fmt(pc, 1)}% do peso por semana, acima do teto de 1%. Dá pra subir a meta em ~100–150 kcal sem atrapalhar o ritmo.`;
-  else if (pc < 0.25 && st.avg("kcal") <= g * 1.05) sug = `Peso quase parado comendo perto da meta. Antes de mexer, confira o mesmo ponto do ciclo e se faltou registrar algo. Se seguir parado, −100 kcal${floor ? `, sem passar do piso de ${fmt(floor, 0)}` : ""}.`;
-  else if (pc < 0.25) sug = `Peso quase parado, mas a média comida (${fmt(st.avg("kcal"), 0)} kcal) ficou acima da meta. Manter a meta e focar em chegar perto dela.`;
-  else sug = `Ritmo de ${fmt(pc, 2)}% por semana, dentro do combinado (até 1%). Manter a meta.`;
-  if (ph === "pré-menstrual" || ph === "menstruação") sug += ` Você está na fase ${ph}: o peso pode estar com 0,5–2 kg de água.`;
+  if (pc == null) sug = $t("Ainda faltam pesagens pra comparar as 4 semanas.");
+  else if (pc > 1.1) sug = $t`Perda de ${fmt(pc, 1)}% do peso por semana, acima do teto de 1%. Dá pra subir a meta em ~100–150 kcal sem atrapalhar o ritmo.`;
+  else if (pc < 0.25 && st.avg("kcal") <= g * 1.05) sug = $t`Peso quase parado comendo perto da meta. Antes de mexer, confira o mesmo ponto do ciclo e se faltou registrar algo. Se seguir parado, −100 kcal${floor ? $t`, sem passar do piso de ${fmt(floor, 0)}` : ""}.`;
+  else if (pc < 0.25) sug = $t`Peso quase parado, mas a média comida (${fmt(st.avg("kcal"), 0)} kcal) ficou acima da meta. Manter a meta e focar em chegar perto dela.`;
+  else sug = $t`Ritmo de ${fmt(pc, 2)}% por semana, dentro do combinado (até 1%). Manter a meta.`;
+  if (ph === "pré-menstrual" || ph === "menstruação") sug += $t` Você está na fase ${$t(ph)}: o peso pode estar com 0,5–2 kg de água.`;
   const row = (l, v) => `<div class="revr"><span>${l}</span><b>${v}</b></div>`;
-  return `<div class="ph">${icon("target")}<div><b>${r.pending ? "Hora da revisão de 4 semanas" : "Revisão de 4 semanas"}</b><span>${fmtDay(from)} – ${fmtDay(t)}${r.pending ? ` · marcada pra ${fmtDay(r.due)}` : ""}</span></div></div>
+  return $t`<div class="ph">${icon("target")}<div><b>${r.pending ? $t("Hora da revisão de 4 semanas") : $t("Revisão de 4 semanas")}</b><span>${fmtDay(from)} – ${fmtDay(t)}${r.pending ? $t` · marcada pra ${fmtDay(r.due)}` : ""}</span></div></div>
     <div class="revg">
-      ${row("Média do peso", nowAvg ? `${fmt(nowAvg, 1)} kg${thenAvg ? ` <small>(${nowAvg - thenAvg > 0 ? "+" : ""}${fmt(nowAvg - thenAvg, 1)})</small>` : ""}` : "—")}
-      ${row("Ritmo", rate != null ? `${fmt(rate, 2)} kg/sem <small>${fmt(pc, 1)}%</small>` : "—")}
-      ${row("Calorias (média)", st.n ? `${fmt(st.avg("kcal"), 0)} <small>/ ${fmt(g, 0)}</small>` : "—")}
-      ${row("Proteína (média)", st.n ? `${fmt(st.avg("prot"), 0)} g <small>/ ${fmt(G.prot, 0)}</small>` : "—")}
-      ${row("Dias registrados", `${st.n}/${REVIEW_EVERY} <small>${inGoal} na meta</small>`)}
-      ${row("Ciclo hoje", c && c.day <= 60 ? `dia ${c.day}${ph ? ` <small>${ph}</small>` : ""}` : "—")}
+      ${row($t("Média do peso"), nowAvg ? `${fmt(nowAvg, 1)} kg${thenAvg ? ` <small>(${nowAvg - thenAvg > 0 ? "+" : ""}${fmt(nowAvg - thenAvg, 1)})</small>` : ""}` : "—")}
+      ${row($t("Ritmo"), rate != null ? $t`${fmt(rate, 2)} kg/sem <small>${fmt(pc, 1)}%</small>` : "—")}
+      ${row($t("Calorias (média)"), st.n ? `${fmt(st.avg("kcal"), 0)} <small>/ ${fmt(g, 0)}</small>` : "—")}
+      ${row($t("Proteína (média)"), st.n ? `${fmt(st.avg("prot"), 0)} g <small>/ ${fmt(G.prot, 0)}</small>` : "—")}
+      ${row($t("Dias registrados"), $t`${st.n}/${REVIEW_EVERY} <small>${inGoal} na meta</small>`)}
+      ${row($t("Ciclo hoje"), c && c.day <= 60 ? $t`dia ${c.day}${ph ? ` <small>${$t(ph)}</small>` : ""}` : "—")}
     </div>
     <div class="revs">${esc(sug)}</div>
     <div class="note" style="text-align:left;margin:6px 0 0;color:var(--on-forest-2)">Peça ao Claude a revisão completa: ele cruza com o ciclo, o gasto real e o PLANO.md e registra o que vocês decidirem.</div>
-    ${r.pending ? `<button class="btn lime full" id="revDone" style="margin-top:10px">${icon("check")} Revisão feita</button>` : ""}`;
+    ${r.pending ? $t`<button class="btn lime full" id="revDone" style="margin-top:10px">${icon("check")} Revisão feita</button>` : ""}`;
 }
 function bindReview(){
-  if ($("#revDone")) $("#revDone").onclick = () => { S.settings.lastReview = today(); save(); renderProgress(); toast("Revisão marcada como feita"); };
-  if ($("#revOpen")) $("#revOpen").onclick = () => { openSheet(`<div class="card dark-card rev">${reviewBody()}</div><div class="row"><button class="btn sec" data-close>Fechar</button></div>`); };
+  if ($("#revDone")) $("#revDone").onclick = () => { S.settings.lastReview = today(); save(); renderProgress(); toast($t("Revisão marcada como feita")); };
+  if ($("#revOpen")) $("#revOpen").onclick = () => { openSheet($t`<div class="card dark-card rev">${reviewBody()}</div><div class="row"><button class="btn sec" data-close>Fechar</button></div>`); };
 }
 
 /* ---------- resumo para a nutricionista ---------- */
 function reportSheet(){
   const last = S.settings.lastReport;
-  openSheet(`<h2>Resumo para a nutricionista</h2><div class="sub">Uma página com médias, peso, ciclo, treinos e o que você comeu. Abre pra imprimir ou salvar em PDF (Compartilhar → Imprimir → Salvar PDF no iPhone).</div>
-    <div class="quick" id="repRange">${[[14, "14 dias"], [30, "30 dias"], [60, "60 dias"]].map(([d, l], i) => `<button data-d="${d}" class="${i === 1 ? "on" : ""}">${l}</button>`).join("")}${last ? `<button data-since="${last}">desde ${fmtDay(last)}</button>` : ""}</div>
+  openSheet($t`<h2>Resumo para a nutricionista</h2><div class="sub">Uma página com médias, peso, ciclo, treinos e o que você comeu. Abre pra imprimir ou salvar em PDF (Compartilhar → Imprimir → Salvar PDF no iPhone).</div>
+    <div class="quick" id="repRange">${[[14, $t("14 dias")], [30, $t("30 dias")], [60, $t("60 dias")]].map(([d, l], i) => `<button data-d="${d}" class="${i === 1 ? "on" : ""}">${l}</button>`).join("")}${last ? $t`<button data-since="${last}">desde ${fmtDay(last)}</button>` : ""}</div>
     <label class="ing chk"><input type="checkbox" id="repDays" checked><span>Incluir a tabela dia a dia</span></label>
     <label class="ing chk"><input type="checkbox" id="repFoods"><span>Incluir tudo o que comi, por dia</span></label>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="repGo">${icon("download")} Gerar</button></div>`);
@@ -84,24 +84,24 @@ function reportHTML(from, to, withDays, withFoods){
   const hd = d => typeof healthDay === "function" ? healthDay(d) : null;
   const notes = Object.entries(S.days || {}).filter(([d]) => d >= from && d <= to && (S.days[d].nota || S.days[d].fome)).sort();
   const first = ws[0], last = ws.at(-1);
-  let h = `<div class="rep">
+  let h = $t`<div class="rep">
     <h1>Resumo do Meu Dia</h1><div class="rsub">${fmtDay(from, {day: "numeric", month: "long", year: "numeric"})} a ${fmtDay(to, {day: "numeric", month: "long", year: "numeric"})} · gerado em ${fmtDay(today(), {day: "numeric", month: "long"})}</div>
-    <h2>Peso</h2>${ws.length ? `<p>${fmt(first.kg, 2)} kg (${fmtDay(first.date)}) → ${fmt(last.kg, 2)} kg (${fmtDay(last.date)}): <b>${last.kg - first.kg > 0 ? "+" : ""}${fmt(last.kg - first.kg, 1)} kg</b>. Média dos últimos 7 dias: ${f0(avgKgAt(weightsSorted(), last.date), 1)} kg.</p>
+    <h2>Peso</h2>${ws.length ? $t`<p>${fmt(first.kg, 2)} kg (${fmtDay(first.date)}) → ${fmt(last.kg, 2)} kg (${fmtDay(last.date)}): <b>${last.kg - first.kg > 0 ? "+" : ""}${fmt(last.kg - first.kg, 1)} kg</b>. Média dos últimos 7 dias: ${f0(avgKgAt(weightsSorted(), last.date), 1)} kg.</p>
       <div class="rchart">${chartSVGRange(weightsSorted(), from, to)}</div>
-      <table><tr><th>Data</th><th>kg</th><th>Obs.</th></tr>${ws.map(w => `<tr><td>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short"})}</td><td>${fmt(w.kg, 2)}</td><td>${esc([w.jejum === false ? "sem jejum" : "", w.nota || "", onPeriod(w.date) ? "menstruação" : ""].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table>` : "<p>Sem pesagens no período.</p>"}
+      <table><tr><th>Data</th><th>kg</th><th>Obs.</th></tr>${ws.map(w => `<tr><td>${fmtDay(w.date, {weekday: "short", day: "numeric", month: "short"})}</td><td>${fmt(w.kg, 2)}</td><td>${esc([w.jejum === false ? $t("sem jejum") : "", w.nota || "", onPeriod(w.date) ? $t("menstruação") : ""].filter(Boolean).join(" · "))}</td></tr>`).join("")}</table>` : $t`<p>Sem pesagens no período.</p>`}
     <h2>Alimentação</h2><p>${st.n} dias registrados de ${daysBetween(from, to) + 1}. ${st.days.filter(x => x.kcal <= (G.kcal || 2000) * 1.05).length} dentro da meta de calorias. ${st.days.filter(x => x.est >= 0.5).length} dias com metade ou mais estimado (refeições fora).</p>
-    <table><tr><th>Média por dia</th><th>Comido</th><th>Meta</th></tr>${avgRow("kcal", "Calorias", "kcal")}${avgRow("prot", "Proteína", "g")}${avgRow("carb", "Carboidratos", "g")}${avgRow("acuc", "Açúcares", "g")}${avgRow("gord", "Gordura", "g")}${avgRow("sat", "Saturada", "g")}${avgRow("fibra", "Fibra", "g")}${avgRow("sal", "Sal", "g", 1)}</table>
+    <table><tr><th>Média por dia</th><th>Comido</th><th>Meta</th></tr>${avgRow("kcal", $t("Calorias"), "kcal")}${avgRow("prot", $t("Proteína"), "g")}${avgRow("carb", $t("Carboidratos"), "g")}${avgRow("acuc", $t("Açúcares"), "g")}${avgRow("gord", $t("Gordura"), "g")}${avgRow("sat", $t("Saturada"), "g")}${avgRow("fibra", $t("Fibra"), "g")}${avgRow("sal", $t("Sal"), "g", 1)}</table>
     <div class="rchart">${kcalBars(Array.from({length: daysBetween(from, to) + 1}, (_, i) => { const d = addDays(from, i), x = st.days.find(y => y.d === d); return {d, n: x ? x.l.length : 0, kcal: x ? x.kcal : 0}; }), G.kcal || 2000)}</div>
     <h3>O que mais pesou nas calorias</h3><table><tr><th>Alimento</th><th>vezes</th><th>kcal no período</th><th>proteína</th></tr>${top.map(x => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td>${fmt(x.kcal, 0)}</td><td>${fmt(x.prot, 0)} g</td></tr>`).join("")}</table>`;
-  if (withDays) h += `<h3>Dia a dia</h3><table class="small"><tr><th>Dia</th><th>kcal</th><th>P</th><th>C</th><th>G</th><th>Fibra</th><th>Treino</th><th>Passos</th><th>Sono</th></tr>${st.days.map(x => { const tr = S.train[x.d], hh = hd(x.d);
+  if (withDays) h += $t`<h3>Dia a dia</h3><table class="small"><tr><th>Dia</th><th>kcal</th><th>P</th><th>C</th><th>${FAT}</th><th>Fibra</th><th>Treino</th><th>Passos</th><th>Sono</th></tr>${st.days.map(x => { const tr = S.train[x.d], hh = hd(x.d);
       return `<tr><td>${fmtDay(x.d, {weekday: "short", day: "numeric", month: "short"})}${x.est >= 0.5 ? " ≈" : ""}</td><td>${fmt(x.kcal, 0)}</td><td>${fmt(x.prot, 0)}</td><td>${fmt(x.carb, 0)}</td><td>${fmt(x.gord, 0)}</td><td>${fmt(x.fibra, 0)}</td><td>${tr ? esc((TRAIN_TYPES.find(t => t[0] === tr.type)?.[1] || "") + (muscleNames(tr).length ? ": " + muscleNames(tr).join(", ").toLowerCase() : "")) : ""}</td><td>${hh?.passos != null ? fmtSteps(hh.passos) : ""}</td><td>${hh?.sono ? fmtSleep(hh.sono.total) : ""}</td></tr>`; }).join("")}</table><p class="rnote">≈ = metade ou mais das calorias do dia foi estimada.</p>`;
-  if (withFoods) h += `<h3>Tudo o que foi registrado</h3>${st.days.map(x => `<div class="rday"><b>${fmtDay(x.d, {weekday: "long", day: "numeric", month: "short"})} · ${fmt(x.kcal, 0)} kcal · P ${fmt(x.prot, 0)} g</b>${MEALS.map((m, i) => { const l = x.l.filter(e => (e.meal ?? 4) === i); return l.length ? `<div><i>${m}:</i> ${l.map(e => `${esc(e.name.split(" · ")[0])}${e.grams ? ` ${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? " cozido" : ""}` : ""}${e.est ? " ≈" : ""}`).join(", ")}</div>` : ""; }).join("")}</div>`).join("")}`;
-  h += `<h2>Ciclo</h2><p>Ciclo natural (SOP, sem anticoncepcional). ${per.length ? `Menstruação: ${per.map(p => `${fmtDay(p.start)}${p.end ? `–${fmtDay(p.end)}` : ""}`).join(", ")}.` : "Nenhuma menstruação no período."} ${(() => { const c = cycleInfo(to); return c ? `Em ${fmtDay(to)}: dia ${c.day} do ciclo.` : ""; })()}</p>
-    <h2>Atividade</h2><p>${wk.length} treinos registrados${swimM ? ` · ${fmt(swimM, 0)} m de natação` : ""}. O treino não entra nas calorias.</p>
-    ${Object.keys(musc).length ? `<p>Séries válidas por músculo: ${WMUSCLES.filter(([k]) => musc[k]).map(([k, l]) => `${l} ${musc[k]}`).join(" · ")}.</p>` : ""}
-    ${(() => { const hs = []; for (let d = from; d <= to; d = addDays(d, 1)){ const x = hd(d); if (x) hs.push(x); } const p = hs.filter(x => x.passos != null), s = hs.filter(x => x.sono?.total); return p.length || s.length ? `<p>${p.length ? `Passos: média de ${fmtSteps(p.reduce((a, x) => a + x.passos, 0) / p.length)} por dia.` : ""} ${s.length ? `Sono: média de ${fmtSleep(s.reduce((a, x) => a + x.sono.total, 0) / s.length)} por noite.` : ""}</p>` : ""; })()}
-    ${notes.length ? `<h2>Anotações</h2><table><tr><th>Dia</th><th>Fome</th><th>Nota</th></tr>${notes.map(([d, x]) => `<tr><td>${fmtDay(d)}</td><td>${x.fome ? x.fome + "/5" : ""}</td><td>${esc(x.nota || "")}</td></tr>`).join("")}</table>` : ""}
-    <p class="rnote">Metas atuais: ${fmt(G.kcal, 0)} kcal · proteína ${fmt(G.prot, 0)} g · carboidratos ${fmt(G.carb, 0)} g · gordura ${fmt(G.gord, 0)} g · fibra ${fmt(G.fibra, 0)} g${S.profile.minKcal ? ` · piso combinado ${fmt(S.profile.minKcal, 0)} kcal` : ""}.</p></div>`;
+  if (withFoods) h += $t`<h3>Tudo o que foi registrado</h3>${st.days.map(x => `<div class="rday"><b>${fmtDay(x.d, {weekday: "long", day: "numeric", month: "short"})} · ${fmt(x.kcal, 0)} kcal · P ${fmt(x.prot, 0)} g</b>${MEALS.map((m, i) => { const l = x.l.filter(e => (e.meal ?? 4) === i); return l.length ? `<div><i>${m}:</i> ${l.map(e => `${esc(e.name.split(" · ")[0])}${e.grams ? ` ${fmt(e.grams, 0)} ${esc(e.unit || "g")}${e.cooked ? $t(" cozido") : ""}` : ""}${e.est ? " ≈" : ""}`).join(", ")}</div>` : ""; }).join("")}</div>`).join("")}`;
+  h += $t`<h2>Ciclo</h2><p>Ciclo natural (SOP, sem anticoncepcional). ${per.length ? $t`Menstruação: ${per.map(p => `${fmtDay(p.start)}${p.end ? `–${fmtDay(p.end)}` : ""}`).join(", ")}.` : $t("Nenhuma menstruação no período.")} ${(() => { const c = cycleInfo(to); return c ? $t`Em ${fmtDay(to)}: dia ${c.day} do ciclo.` : ""; })()}</p>
+    <h2>Atividade</h2><p>${wk.length} treinos registrados${swimM ? $t` · ${fmt(swimM, 0)} m de natação` : ""}. O treino não entra nas calorias.</p>
+    ${Object.keys(musc).length ? $t`<p>Séries válidas por músculo: ${WMUSCLES.filter(([k]) => musc[k]).map(([k, l]) => `${l} ${musc[k]}`).join(" · ")}.</p>` : ""}
+    ${(() => { const hs = []; for (let d = from; d <= to; d = addDays(d, 1)){ const x = hd(d); if (x) hs.push(x); } const p = hs.filter(x => x.passos != null), s = hs.filter(x => x.sono?.total); return p.length || s.length ? `<p>${p.length ? $t`Passos: média de ${fmtSteps(p.reduce((a, x) => a + x.passos, 0) / p.length)} por dia.` : ""} ${s.length ? $t`Sono: média de ${fmtSleep(s.reduce((a, x) => a + x.sono.total, 0) / s.length)} por noite.` : ""}</p>` : ""; })()}
+    ${notes.length ? $t`<h2>Anotações</h2><table><tr><th>Dia</th><th>Fome</th><th>Nota</th></tr>${notes.map(([d, x]) => `<tr><td>${fmtDay(d)}</td><td>${x.fome ? x.fome + "/5" : ""}</td><td>${esc(x.nota || "")}</td></tr>`).join("")}</table>` : ""}
+    <p class="rnote">Metas atuais: ${fmt(G.kcal, 0)} kcal · proteína ${fmt(G.prot, 0)} g · carboidratos ${fmt(G.carb, 0)} g · gordura ${fmt(G.gord, 0)} g · fibra ${fmt(G.fibra, 0)} g${S.profile.minKcal ? $t` · piso combinado ${fmt(S.profile.minKcal, 0)} kcal` : ""}.</p></div>`;
   return h;
 }
 /** gráfico de peso só do período (reaproveita o do app) */
@@ -111,7 +111,7 @@ function chartSVGRange(all, from, to){
 }
 function showReport(html){
   let el = $("#print"); if (!el){ el = document.createElement("div"); el.id = "print"; document.body.appendChild(el); }
-  el.innerHTML = `<div class="repbar"><button class="btn sec" id="repClose">${icon("left")} Voltar</button><button class="btn" id="repPrint">${icon("download")} Imprimir / PDF</button></div>${html}`;
+  el.innerHTML = $t`<div class="repbar"><button class="btn sec" id="repClose">${icon("left")} Voltar</button><button class="btn" id="repPrint">${icon("download")} Imprimir / PDF</button></div>${html}`;
   document.body.classList.add("printing"); window.scrollTo(0, 0); navOpen();
   $("#repClose").onclick = closeReport;
   $("#repPrint").onclick = () => window.print();

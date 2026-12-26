@@ -14,19 +14,19 @@ function addEntries(list, msg){
   if (plan) S.entries = S.entries.filter(e => e !== plan);
   save(); buzz(); closeSheet(); renderAll();
   const ids = new Set(list.map(e => e.id));
-  const undo = {label: "Desfazer", fn: () => { S.entries = S.entries.filter(e => !ids.has(e.id)); if (plan && !S.entries.some(e => e.id === plan.id)) S.entries.push(plan); save(); renderAll(); }};
-  if (plan) toast(`${msg} · plano feito`, [undo, {label: "Lançar outro", fn: () => { curDate = date; pendingMeal = list[0].meal; searchSheet({eat: plan, more: true}); }}]);
+  const undo = {label: $t("Desfazer"), fn: () => { S.entries = S.entries.filter(e => !ids.has(e.id)); if (plan && !S.entries.some(e => e.id === plan.id)) S.entries.push(plan); save(); renderAll(); }};
+  if (plan) toast($t`${msg} · plano feito`, [undo, {label: $t("Lançar outro"), fn: () => { curDate = date; pendingMeal = list[0].meal; searchSheet({eat: plan, more: true}); }}]);
   else toast(msg, undo);
   const after = totals(eatenEntries().filter(e => e.date === date)), gp = S.goals.prot;
-  if (gp && before.prot < gp && after.prot >= gp){ setTimeout(() => { celebrate(); toast("Meta de proteína batida! 💪"); }, 900); }
+  if (gp && before.prot < gp && after.prot >= gp){ setTimeout(() => { celebrate(); toast($t("Meta de proteína batida! 💪")); }, 900); }
   else habitCheck(date, bh, bs);
 }
-function removeEntries(ids, msg = "Removido"){
+function removeEntries(ids, msg = $t("Removido")){
   ids = new Set(ids);
   const removed = S.entries.filter(e => ids.has(e.id)); if (!removed.length) return;
   S.entries = S.entries.filter(e => !ids.has(e.id));
   save(); closeSheet(); renderAll();
-  toast(msg, {label: "Desfazer", fn: () => { S.entries.push(...removed); save(); renderAll(); }});
+  toast(msg, {label: $t("Desfazer"), fn: () => { S.entries.push(...removed); save(); renderAll(); }});
 }
 function toggleFav(id){
   const p = getProduct(id); if (!p) return false;
@@ -40,38 +40,38 @@ async function lookup(code){
   if (scanMode === "catalog") return catalogLookup(code);
   const local = S.products[code];
   if (local) return portionSheet(code, local);
-  openSheet(`<h2>Procurando…</h2><div class="sub">Código ${esc(code)} · Open Food Facts <span class="spin"></span></div>`);
+  openSheet($t`<h2>Procurando…</h2><div class="sub">Código ${esc(code)} · Open Food Facts <span class="spin"></span></div>`);
   let p = null, err = false;
   try { p = await offProduct(code); } catch { err = true; }
   if (!sheetOpen) return; // a pessoa fechou enquanto buscava
   if (p && p.hasNutrition){ S.products[code] = p; save(); return portionSheet(code, p); }
   const msg = err
-    ? `<div class="warnbox">Sem conexão com o Open Food Facts agora. Você pode preencher à mão.</div>`
-    : p ? `<div class="warnbox">Achei “${esc(p.name)}”, mas sem tabela nutricional na base. Preencha com o rótulo (por 100 ${esc(p.unit)}).</div>`
-        : `<div class="warnbox">Esse código ainda não está no Open Food Facts. Preencha com o rótulo — fica salvo pra próxima.</div>`;
+    ? $t`<div class="warnbox">Sem conexão com o Open Food Facts agora. Você pode preencher à mão.</div>`
+    : p ? $t`<div class="warnbox">Achei “${esc(p.name)}”, mas sem tabela nutricional na base. Preencha com o rótulo (por 100 ${esc(p.unit)}).</div>`
+        : $t`<div class="warnbox">Esse código ainda não está no Open Food Facts. Preencha com o rótulo — fica salvo pra próxima.</div>`;
   productForm(code, p || {}, msg);
 }
 /* ---------- cadastrar produtos (despensa): escaneia, confere, salva, próximo ---------- */
 let catalogCount = 0;
 async function catalogLookup(code){
   const local = S.products[code];
-  if (local) return productForm(code, local, `<div class="okbox">Esse produto já está salvo. Pode editar o nome e os valores.</div>`, code, catalogSaved);
-  openSheet(`<h2>Procurando…</h2><div class="sub">Código ${esc(code)} · Open Food Facts <span class="spin"></span></div>`);
+  if (local) return productForm(code, local, $t`<div class="okbox">Esse produto já está salvo. Pode editar o nome e os valores.</div>`, code, catalogSaved);
+  openSheet($t`<h2>Procurando…</h2><div class="sub">Código ${esc(code)} · Open Food Facts <span class="spin"></span></div>`);
   let p = null, err = false;
   try { p = await offProduct(code); } catch { err = true; }
   if (!sheetOpen) return;
-  const missing = p?.hasNutrition ? NUTS.filter(n => p.per100?.[n.k] == null).map(n => n.n.replace(/^d[ao]s quais /, "").toLowerCase()) : [];
-  const msg = err ? `<div class="warnbox">Sem conexão com o Open Food Facts agora. Preencha com o rótulo (por 100).</div>`
-    : !p ? `<div class="warnbox">Esse código não está no Open Food Facts. Preencha com o rótulo (por 100).</div>`
-    : !p.hasNutrition ? `<div class="warnbox">Achei “${esc(p.name)}”, mas sem tabela nutricional. Preencha com o rótulo (por 100 ${esc(p.unit)}).</div>`
-    : `<div class="okbox">Achei no Open Food Facts. Confira com o rótulo e ajuste o nome como quiser.${missing.length ? ` <b>Faltam: ${esc(missing.join(", "))}</b> (os campos marcados).` : ""}</div>`;
+  const missing = p?.hasNutrition ? NUTS.filter(n => p.per100?.[n.k] == null).map(n => n.n.replace(/^(d[ao]s quais|of which) /, "").toLowerCase()) : [];
+  const msg = err ? $t`<div class="warnbox">Sem conexão com o Open Food Facts agora. Preencha com o rótulo (por 100).</div>`
+    : !p ? $t`<div class="warnbox">Esse código não está no Open Food Facts. Preencha com o rótulo (por 100).</div>`
+    : !p.hasNutrition ? $t`<div class="warnbox">Achei “${esc(p.name)}”, mas sem tabela nutricional. Preencha com o rótulo (por 100 ${esc(p.unit)}).</div>`
+    : $t`<div class="okbox">Achei no Open Food Facts. Confira com o rótulo e ajuste o nome como quiser.${missing.length ? $t` <b>Faltam: ${esc(missing.join(", "))}</b> (os campos marcados).` : ""}</div>`;
   productForm(code, p || {}, msg, null, catalogSaved);
 }
 function catalogSaved(id, p){
   catalogCount++; buzz();
   const y = productYield(p);
-  openSheet(`<div class="saved-ill">${icon("check")}</div><h2 style="text-align:center">${esc(p.name)} salvo</h2>
-    <div class="sub" style="text-align:center">${p.brand ? esc(p.brand) + " · " : ""}${fmt(num(p.per100?.kcal), 0)} kcal por 100 ${esc(p.unit || "g")}${y ? ` · rótulo cru, rende ×${fmt(y, 2)}` : ""}<br>Aparece na busca e quando você escanear de novo.${catalogCount > 1 ? ` <b>${catalogCount} produtos cadastrados agora.</b>` : ""}</div>
+  openSheet($t`<div class="saved-ill">${icon("check")}</div><h2 style="text-align:center">${esc(p.name)} salvo</h2>
+    <div class="sub" style="text-align:center">${p.brand ? esc(p.brand) + " · " : ""}${fmt(num(p.per100?.kcal), 0)} kcal por 100 ${esc(p.unit || "g")}${y ? $t` · rótulo cru, rende ×${fmt(y, 2)}` : ""}<br>Aparece na busca e quando você escanear de novo.${catalogCount > 1 ? $t` <b>${catalogCount} produtos cadastrados agora.</b>` : ""}</div>
     <div class="row"><button class="btn sec" id="cDone">Concluir</button><button class="btn" id="cNext">${icon("scan")} Escanear o próximo</button></div>
     <div class="links"><button class="linkish" id="cType">${icon("keyboard")} Digitar código</button><button class="linkish" id="cNoCode">${icon("edit")} Sem código</button><button class="linkish" id="cAdd">${icon("plus")} Lançar no diário</button></div>`);
   $("#cNext").onclick = () => startScanner("catalog");
@@ -84,20 +84,20 @@ function catalogStart(){ catalogCount = 0; startScanner("catalog"); }
 
 async function refreshFromOFF(id){
   const p = S.products[id]; if (!p?.code) return;
-  toast("Atualizando do Open Food Facts…");
-  let r = null; try { r = await offProduct(p.code); } catch { return toast("Sem conexão agora. Tente de novo mais tarde."); }
-  if (!r) return toast("Esse código não está mais no Open Food Facts.");
+  toast($t("Atualizando do Open Food Facts…"));
+  let r = null; try { r = await offProduct(p.code); } catch { return toast($t("Sem conexão agora. Tente de novo mais tarde.")); }
+  if (!r) return toast($t("Esse código não está mais no Open Food Facts."));
   const edited = p.source === "off+edit";
   S.products[id] = {...p, image: r.image || p.image, nutriscore: r.nutriscore, nova: r.nova,
     ...(edited || !r.hasNutrition ? {} : {per100: r.per100, name: r.name, brand: r.brand, portion: r.portion ?? p.portion, servingLabel: r.servingLabel ?? p.servingLabel})};
-  save(); toast(edited ? "Atualizado (mantive os valores que você corrigiu)" : "Produto atualizado");
+  save(); toast(edited ? $t("Atualizado (mantive os valores que você corrigiu)") : $t("Produto atualizado"));
   if (sheetOpen) portionSheet(id, S.products[id]);
 }
 
 /* ---------- formulário de produto ---------- */
 function productForm(code, p, msg, fixedId, after){
-  openSheet(`<h2>${fixedId ? "Editar produto" : "Produto novo"}</h2>
-    <div class="sub">${code ? `Código ${esc(code)}` : "Sem código"}</div>
+  openSheet($t`<h2>${fixedId ? $t("Editar produto") : $t("Produto novo")}</h2>
+    <div class="sub">${code ? $t`Código ${esc(code)}` : $t("Sem código")}</div>
     ${msg || ""}
     <label class="f">Nome</label><input type="text" id="pName" value="${esc(p.name || "")}" placeholder="ex: Iogurte grego natural">
     <label class="f">Marca / loja <small class="muted">(opcional)</small></label><input type="text" id="pBrand" value="${esc(p.brand || "")}" placeholder="ex: Milbona (Lidl)">
@@ -112,7 +112,7 @@ function productForm(code, p, msg, fixedId, after){
     <div class="grid2">${NUTS.map(n => `<div><label class="f">${esc(n.n)} (${n.u})</label><input type="number" inputmode="decimal" step="any" id="v_${n.k}" value="${p.per100?.[n.k] != null ? Math.round(p.per100[n.k] * 100) / 100 : ""}"${p.hasNutrition && p.per100?.[n.k] == null ? ' class="miss"' : ""}></div>`).join("")}</div>
     <div class="warnbox hidden" id="pWarn">Preencha pelo menos o nome e as kcal.</div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="pSave">Salvar</button></div>
-    ${code ? `<div class="note">Dica: dá pra adicionar esse produto ao Open Food Facts pelo app oficial deles e ajudar todo mundo.</div>` : ""}`);
+    ${code ? $t`<div class="note">Dica: dá pra adicionar esse produto ao Open Food Facts pelo app oficial deles e ajudar todo mundo.</div>` : ""}`);
   if (!fixedId) setTimeout(() => { if (!$("#pName")?.value) $("#pName")?.focus(); }, 60);
   let yieldTouched = false;
   $("#pYield").onchange = () => { yieldTouched = true; $("#pYieldC").classList.toggle("hidden", $("#pYield").value !== "c"); };
@@ -140,9 +140,9 @@ function productForm(code, p, msg, fixedId, after){
 
 function yieldOptions(v){
   const known = YIELDS.some(y => y[0] === v);
-  return `<option value=""${!v ? " selected" : ""}>Não se aplica (já vem pronto / não cozinha)</option>`
+  return $t`<option value=""${!v ? " selected" : ""}>Não se aplica (já vem pronto / não cozinha)</option>`
     + YIELDS.map(([f, l]) => `<option value="${f}"${f === v ? " selected" : ""}>${esc(l)} · ×${fmt(f, 2)}</option>`).join("")
-    + `<option value="c"${v && !known ? " selected" : ""}>Outro…${v && !known ? ` (×${fmt(v, 2)})` : ""}</option>`;
+    + $t`<option value="c"${v && !known ? " selected" : ""}>Outro…${v && !known ? ` (×${fmt(v, 2)})` : ""}</option>`;
 }
 
 /* ---------- porção ----------
@@ -151,7 +151,7 @@ function yieldOptions(v){
 function portionSheet(id, p, opts = {}){
   const unit = p.unit || "g";
   const units = [...(p.units || [])];
-  if (p.portion && !units.some(u => u[1] === p.portion)) units.unshift([p.servingLabel ? `1 porção (${p.servingLabel})` : "1 porção", p.portion]);
+  if (p.portion && !units.some(u => u[1] === p.portion)) units.unshift([p.servingLabel ? $t`1 porção (${p.servingLabel})` : $t("1 porção"), p.portion]);
   const grams0 = opts.grams ?? p.lastGrams ?? units[0]?.[1] ?? 100;
   let meal = opts.meal ?? pendingMeal ?? (curDate === today() ? mealByHour() : 1);
   const quick = [...units.map(u => ({l: `${u[0]}`, g: u[1]})), ...[50, 100, 150, 200].filter(x => !units.some(u => u[1] === x)).map(x => ({l: `${x} ${unit}`, g: x}))].slice(0, 7);
@@ -160,22 +160,22 @@ function portionSheet(id, p, opts = {}){
   const plan = !opts.pick && !opts.entryId && isPlanning(date); // planejando: o botão principal planeja
   const yf = opts.pick ? null : productYield(p);
   let cooked = !!yf && !!(opts.cooked ?? p.lastCooked);
-  openSheet(`<div class="phead">${p.image ? `<img src="${esc(p.image)}" alt="">` : thumb(p)}<div class="pt"><h2>${esc(p.name)}</h2>
-      <div class="sub" style="margin:0">${p.brand ? esc(p.brand) + " · " : ""}${fmt(num(p.per100?.kcal), 0)} kcal por 100 ${esc(unit)}${p.generic ? " · valor médio" : ""}${p.recipe ? " · receita" : ""}</div>
+  openSheet($t`<div class="phead">${p.image ? `<img src="${esc(p.image)}" alt="">` : thumb(p)}<div class="pt"><h2>${esc(p.name)}</h2>
+      <div class="sub" style="margin:0">${p.brand ? esc(p.brand) + " · " : ""}${fmt(num(p.per100?.kcal), 0)} kcal por 100 ${esc(unit)}${p.generic ? $t(" · valor médio") : ""}${p.recipe ? $t(" · receita") : ""}</div>
       ${badges(p) ? `<div class="badges">${badges(p)}</div>` : ""}</div>
       <button class="round star${fav ? " on" : ""}" id="favP" aria-label="Favorito" aria-pressed="${fav}">${icon("star")}</button></div>
-    ${yf ? `<div class="ckrow"><label class="f">Quanto? <small class="muted" id="ckHint"></small></label><div class="seg sm" id="ckSeg"><button data-ck="0">Cru</button><button data-ck="1">Cozido</button></div></div>` : `<label class="f">Quanto?</label>`}
+    ${yf ? $t`<div class="ckrow"><label class="f">Quanto? <small class="muted" id="ckHint"></small></label><div class="seg sm" id="ckSeg"><button data-ck="0">Cru</button><button data-ck="1">Cozido</button></div></div>` : $t`<label class="f">Quanto?</label>`}
     <div class="grams"><button class="round" id="gMinus" aria-label="Menos">${icon("minus")}</button><input type="number" inputmode="decimal" id="gIn" value="${Math.round(grams0 * 10) / 10}"><span class="u">${esc(unit)}</span><button class="round" id="gPlus" aria-label="Mais">${icon("plus")}</button></div>
     <div class="quick" id="quick">${quick.map(q => `<button data-g="${q.g}">${esc(q.l)}${/\d\s*(g|ml)\b/.test(q.l) ? "" : ` · ${fmt(q.g, 0)} ${esc(unit)}`}</button>`).join("")}</div>
-    ${pots().length && unit === "g" ? `<div class="potrow"><small class="muted">Pesou com o pote?</small><div class="quick sm" id="potPick">${pots().map(t => `<button data-pot="${esc(t.id)}">${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div><small class="muted" id="potHint"></small></div>` : ""}
-    ${opts.pick ? "" : `<label class="f">Refeição${date !== today() ? ` · ${esc(dateLabel(date))}` : ""}</label>
+    ${pots().length && unit === "g" ? $t`<div class="potrow"><small class="muted">Pesou com o pote?</small><div class="quick sm" id="potPick">${pots().map(t => `<button data-pot="${esc(t.id)}">${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div><small class="muted" id="potHint"></small></div>` : ""}
+    ${opts.pick ? "" : $t`<label class="f">Refeição${date !== today() ? ` · ${esc(dateLabel(date))}` : ""}</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>`}
     <div class="macrosum" id="msum"></div>
     <details class="ntd"><summary>Tabela nutricional completa</summary><table class="nt" id="ntab"></table></details>
-    <div class="row">${opts.back ? `<button class="btn sec" id="pBack">Voltar</button>` : `<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? "Adicionar à receita" : opts.confirm ? `${icon("check")} Comi` : opts.entryId ? "Salvar" : plan ? `${icon("cal")} Planejar` : "Adicionar"}</button></div>
-    ${opts.pick || opts.entryId || plan ? "" : `<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
-    ${opts.pick ? "" : `<div class="links">${p.recipe ? `<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
-      : p.generic ? "" : `<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? `<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
+    <div class="row">${opts.back ? $t`<button class="btn sec" id="pBack">Voltar</button>` : $t`<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? $t("Adicionar à receita") : opts.confirm ? $t`${icon("check")} Comi` : opts.entryId ? $t("Salvar") : plan ? $t`${icon("cal")} Planejar` : $t("Adicionar")}</button></div>
+    ${opts.pick || opts.entryId || plan ? "" : $t`<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
+    ${opts.pick ? "" : `<div class="links">${p.recipe ? $t`<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
+      : p.generic ? "" : $t`<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? $t`<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
   const rawOf = g => cooked ? g / yf : g;
   let tare = null; // pote escolhido: o número digitado é com o pote, o que conta é sem
   const netG = () => Math.max(0, (num($("#gIn").value) || 0) - (tare ? tare.g : 0));
@@ -183,15 +183,15 @@ function portionSheet(id, p, opts = {}){
     const g = netG(), v = scaleNuts(p.per100, rawOf(g));
     if ($("#potPick")){
       $("#potPick").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.pot === tare?.id));
-      $("#potHint").textContent = tare ? `Digite o peso com o pote: ${fmt(num($("#gIn").value) || 0, 0)} − ${fmt(tare.g, 0)} = ${fmt(g, 0)} g de comida` : "";
+      $("#potHint").textContent = tare ? $t`Digite o peso com o pote: ${fmt(num($("#gIn").value) || 0, 0)} − ${fmt(tare.g, 0)} = ${fmt(g, 0)} g de comida` : "";
     }
     if (yf){
       $("#ckSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.ck === +cooked));
-      $("#ckHint").textContent = cooked ? `≈ ${fmt(rawOf(g), 0)} ${unit} cru (rende ×${fmt(yf, 2)})` : "peso do rótulo";
+      $("#ckHint").textContent = cooked ? $t`≈ ${fmt(rawOf(g), 0)} ${unit} cru (rende ×${fmt(yf, 2)})` : $t("peso do rótulo");
     }
-    $("#msum").innerHTML = `<div class="mk"><b>${fmt(v.kcal, 0)}</b><span>kcal</span></div>` + [["prot", "Proteína"], ["carb", "Carbo"], ["gord", "Gordura"]].map(([k, l]) =>
+    $("#msum").innerHTML = `<div class="mk"><b>${fmt(v.kcal, 0)}</b><span>kcal</span></div>` + [["prot", $t("Proteína")], ["carb", $t("Carbo")], ["gord", $t("Gordura")]].map(([k, l]) =>
       `<div class="mk" style="--c:var(--${k})"><b>${fmt(v[k], 1)}<small>g</small></b><span>${l}</span></div>`).join("");
-    $("#ntab").innerHTML = `<tr><th></th><th>por 100${yf ? " cru" : ""}</th><th>${fmt(g, 0)} ${esc(unit)}${cooked ? " cozido" : ""}</th></tr>` + NUTS.map(n => `<tr><td>${n.sub ? "&nbsp;&nbsp;" : ""}${esc(n.n)}</td><td>${fmt(num(p.per100?.[n.k]), n.dec)}</td><td>${fmt(v[n.k], n.dec)} ${n.u}</td></tr>`).join("");
+    $("#ntab").innerHTML = $t`<tr><th></th><th>por 100${yf ? $t(" cru") : ""}</th><th>${fmt(g, 0)} ${esc(unit)}${cooked ? $t(" cozido") : ""}</th></tr>` + NUTS.map(n => `<tr><td>${n.sub ? "&nbsp;&nbsp;" : ""}${esc(n.n)}</td><td>${fmt(num(p.per100?.[n.k]), n.dec)}</td><td>${fmt(v[n.k], n.dec)} ${n.u}</td></tr>`).join("");
   };
   upd(); $("#gIn").oninput = upd;
   if (yf) $("#ckSeg").onclick = e => { const b = e.target.closest("[data-ck]"); if (b){ cooked = b.dataset.ck === "1"; upd(); } };
@@ -204,7 +204,7 @@ function portionSheet(id, p, opts = {}){
     else { if (!tare) $("#gIn").value = Math.round((g + t.g) * 10) / 10; else $("#gIn").value = Math.round((g - tare.g + t.g) * 10) / 10; tare = t; }
     upd(); };
   if ($("#mealPick")) $("#mealPick").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; meal = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
-  $("#favP").onclick = () => { const on = toggleFav(id); $("#favP").classList.toggle("on", on); $("#favP").setAttribute("aria-pressed", on); buzz(); toast(on ? "Adicionado aos favoritos" : "Removido dos favoritos"); };
+  $("#favP").onclick = () => { const on = toggleFav(id); $("#favP").classList.toggle("on", on); $("#favP").setAttribute("aria-pressed", on); buzz(); toast(on ? $t("Adicionado aos favoritos") : $t("Removido dos favoritos")); };
   if ($("#pBack")) $("#pBack").onclick = opts.back;
   if ($("#editP")) $("#editP").onclick = () => productForm(p.code || null, p, "", id);
   if ($("#editR")) $("#editR").onclick = () => editRecipe(id);
@@ -223,12 +223,12 @@ function portionSheet(id, p, opts = {}){
       delete e.est;
       if (opts.confirm){ delete e.planned; e.createdAt = Date.now(); }
       save(); buzz(); closeSheet(); renderAll();
-      if (opts.confirm){ toast("Confirmado · " + MEALS[meal], {label: "Desfazer", fn: () => replan(e.id)}); if (wasPlanned) habitCheck(e.date, bh, bs); }
-      else toast("Salvo");
+      if (opts.confirm){ toast($t("Confirmado · ") + MEALS[meal], {label: $t("Desfazer"), fn: () => replan(e.id)}); if (wasPlanned) habitCheck(e.date, bh, bs); }
+      else toast($t("Salvo"));
       return;
     }
     const entry = makeEntry(id, p, g, meal, date, {cooked, planned});
-    addEntries([entry], planned ? `Planejado · ${MEALS[meal]}` : `Adicionado · ${MEALS[meal]}`);
+    addEntries([entry], planned ? $t`Planejado · ${MEALS[meal]}` : $t`Adicionado · ${MEALS[meal]}`);
   };
   $("#addE").onclick = () => commit(plan);
   if ($("#planE")) $("#planE").onclick = () => commit(true);
@@ -242,9 +242,9 @@ function editEntrySheet(eid, extra = {}){
   if (!p) return quickSheet({entry: e});
   portionSheet(e.productId, p, {grams: e.grams, meal: e.meal, entryId: eid, date: e.date, cooked: !!e.cooked, confirm: extra.confirm || false});
   if (extra.confirm) return;
-  $("#sheet .row").insertAdjacentHTML("afterend", `<div class="row three">
+  $("#sheet .row").insertAdjacentHTML("afterend", $t`<div class="row three">
     <button class="btn sec" id="dupE">${icon("copy")} Duplicar</button>
-    ${e.date !== today() ? `<button class="btn sec" id="todayE">${icon("plus")} Pra hoje</button>` : ""}
+    ${e.date !== today() ? $t`<button class="btn sec" id="todayE">${icon("plus")} Pra hoje</button>` : ""}
     <button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>`);
   entryExtras(e);
 }
@@ -252,29 +252,29 @@ function editEntrySheet(eid, extra = {}){
 function vagueSheet(e){
   let m = e.meal ?? 1;
   const canEat = e.date <= today();
-  openSheet(`<h2>Planejado</h2><div class="sub">Sem quantidade: não conta nas calorias. Quando comer, toque em Comi e lance os alimentos com o peso.</div>
+  openSheet($t`<h2>Planejado</h2><div class="sub">Sem quantidade: não conta nas calorias. Quando comer, toque em Comi e lance os alimentos com o peso.</div>
     <label class="f">O que vai comer?</label><input type="text" id="vName" value="${esc(e.name)}">
     <label class="f">Refeição</label>
     <div class="quick" id="mealPick">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === m ? "on" : ""}">${x}${mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>
     <label class="f">Dia</label><input type="date" id="vDate" value="${e.date}" max="${lastDay()}">
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="vSave">Salvar</button></div>
-    <div class="row${canEat ? " three" : ""}">${canEat ? `<button class="btn sec" id="vAte">${icon("check")} Comi</button>` : ""}<button class="btn sec" id="dupE">${icon("copy")} Duplicar</button><button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>`);
+    <div class="row${canEat ? " three" : ""}">${canEat ? $t`<button class="btn sec" id="vAte">${icon("check")} Comi</button>` : ""}<button class="btn sec" id="dupE">${icon("copy")} Duplicar</button><button class="btn sec warn-t" id="delE">${icon("trash")} Remover</button></div>`);
   $("#mealPick").onclick = ev => { const b = ev.target.closest("[data-m]"); if (!b) return; m = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#vSave").onclick = () => {
     const name = $("#vName").value.trim(); if (!name) return $("#vName").focus();
-    const d = $("#vDate").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > lastDay()) return toast("Escolha um dia válido");
-    const cur = S.entries.find(x => x.id === e.id); if (!cur){ closeSheet(); return toast("Esse plano foi apagado em outro aparelho"); }
+    const d = $("#vDate").value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > lastDay()) return toast($t("Escolha um dia válido"));
+    const cur = S.entries.find(x => x.id === e.id); if (!cur){ closeSheet(); return toast($t("Esse plano foi apagado em outro aparelho")); }
     Object.assign(cur, {name, meal: m, date: d});
-    save(); closeSheet(); renderAll(); toast(d === e.date ? "Salvo" : `Movido pra ${relDay(d)}`);
+    save(); closeSheet(); renderAll(); toast(d === e.date ? $t("Salvo") : $t`Movido pra ${relDay(d)}`);
   };
   if ($("#vAte")) $("#vAte").onclick = () => { closeSheet(); eatPlan(e); };
   $("#delE").onclick = () => removeEntries([e.id]);
-  $("#dupE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now()}], "Duplicado");
+  $("#dupE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now()}], $t("Duplicado"));
 }
 function entryExtras(e){
   $("#delE").onclick = () => removeEntries([e.id]);
-  $("#dupE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now()}], "Duplicado");
-  if ($("#todayE")) $("#todayE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now(), date: today(), meal: mealByHour()}], "Adicionado hoje");
+  $("#dupE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now()}], $t("Duplicado"));
+  if ($("#todayE")) $("#todayE").onclick = () => addEntries([{...e, id: uid(), createdAt: Date.now(), date: today(), meal: mealByHour()}], $t("Adicionado hoje"));
 }
 
 /* ---------- busca por nome ----------
@@ -285,18 +285,18 @@ function searchSheet(opts = {}){
   if (opts.plan) planMode = true;
   const planning = !pick && !eat && isPlanning(curDate);
   let sMeal = pendingMeal ?? (curDate === today() ? mealByHour() : 1);
-  const title = pick ? "Adicionar ingrediente" : eat ? (opts.more ? "Lançar outro alimento" : "O que você comeu?") : planning ? `Planejar · ${dateLabel(curDate)}` : "Buscar alimento";
-  const sub = eat ? `Plano: “${esc(eat.name)}”. Lance cada alimento com o peso${opts.more ? "" : "; o plano sai quando você lançar o primeiro"}.`
-    : planning ? "Escolha o alimento pra planejar com quantidade, ou digite e planeje só o nome. Nada conta nas calorias até você tocar em Comi."
-    : "Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.";
-  openSheet(`<h2>${title}</h2><div class="sub">${sub}</div>
+  const title = pick ? $t("Adicionar ingrediente") : eat ? (opts.more ? $t("Lançar outro alimento") : $t("O que você comeu?")) : planning ? $t`Planejar · ${dateLabel(curDate)}` : $t("Buscar alimento");
+  const sub = eat ? $t`Plano: “${esc(eat.name)}”. Lance cada alimento com o peso${opts.more ? "" : $t("; o plano sai quando você lançar o primeiro")}.`
+    : planning ? $t("Escolha o alimento pra planejar com quantidade, ou digite e planeje só o nome. Nada conta nas calorias até você tocar em Comi.")
+    : $t("Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.");
+  openSheet($t`<h2>${title}</h2><div class="sub">${sub}</div>
     ${planning ? `<div class="quick" id="sMeal">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === sMeal ? "on" : ""}">${x}${mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>` : ""}
-    <form id="sForm" class="sfield">${icon("search")}<input type="search" id="sIn" placeholder="${planning ? "ex: arroz e frango, iogurte…" : "ex: banana, iogurte Danone, arroz…"}" autocomplete="off" enterkeyhint="search"></form>
+    <form id="sForm" class="sfield">${icon("search")}<input type="search" id="sIn" placeholder="${planning ? $t("ex: arroz e frango, iogurte…") : $t("ex: banana, iogurte Danone, arroz…")}" autocomplete="off" enterkeyhint="search"></form>
     ${planning ? `<button class="btn full hidden" id="sPlanName"></button>` : ""}
     <div class="results" id="sLocal"></div>
     <div id="sOffWrap"></div>
-    <div class="row">${pick ? `<button class="btn sec" id="sBack">Voltar à receita</button>` : `<button class="btn sec" id="sRecipe">${icon("pot")} Nova receita</button>`}<button class="btn sec" id="sManual">${icon("edit")} Criar manual</button></div>
-    ${pick ? "" : `<div class="links"><button class="linkish" id="sMine">${icon("box")} Meus produtos</button><button class="linkish" id="sQuick">${icon("bolt")} Só as calorias</button></div>`}`);
+    <div class="row">${pick ? $t`<button class="btn sec" id="sBack">Voltar à receita</button>` : $t`<button class="btn sec" id="sRecipe">${icon("pot")} Nova receita</button>`}<button class="btn sec" id="sManual">${icon("edit")} Criar manual</button></div>
+    ${pick ? "" : $t`<div class="links"><button class="linkish" id="sMine">${icon("box")} Meus produtos</button><button class="linkish" id="sQuick">${icon("bolt")} Só as calorias</button></div>`}`);
   const input = $("#sIn"); setTimeout(() => input.focus(), 60);
   const choose = (id, p) => pick ? opts.onPick(id, p) : portionSheet(id, p);
   const local = () => {
@@ -306,35 +306,35 @@ function searchSheet(opts = {}){
     if (!q){
       const favs = mine.filter(p => p.fav).sort((a, b) => a.name.localeCompare(b.name));
       const rec = mine.filter(p => p.lastUsed && !p.fav).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, 8);
-      html = (favs.length ? `<div class="sec-title">Favoritos</div>` + favs.map(resRow).join("") : "")
-        + (rec.length ? `<div class="sec-title">Recentes</div>` + rec.map(resRow).join("") : "");
+      html = (favs.length ? $t`<div class="sec-title">Favoritos</div>` + favs.map(resRow).join("") : "")
+        + (rec.length ? $t`<div class="sec-title">Recentes</div>` + rec.map(resRow).join("") : "");
     } else {
       const terms = q.split(/\s+/);
-      const match = p => { const h = norm(p.name + " " + (p.brand || "")); return terms.every(t => h.includes(t)); };
+      const match = p => { const h = norm(`${p.name} ${p.pt || ""} ${p.brand || ""}`); return terms.every(t => h.includes(t)); };
       const list = [...mine.filter(match).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (b.lastUsed || 0) - (a.lastUsed || 0)),
         ...GENERICS.filter(g => !S.products[g.id] && match(g))].slice(0, 25);
-      html = list.map(resRow).join("") || `<div class="empty">Nada nos seus produtos nem nos genéricos.</div>`;
+      html = list.map(resRow).join("") || $t`<div class="empty">Nada nos seus produtos nem nos genéricos.</div>`;
     }
     $("#sLocal").innerHTML = html;
     if ($("#sPlanName")){
       const txt = input.value.trim();
       $("#sPlanName").classList.toggle("hidden", !txt);
-      $("#sPlanName").innerHTML = `${icon("cal")} Planejar só “${esc(txt)}”`;
+      $("#sPlanName").innerHTML = $t`${icon("cal")} Planejar só “${esc(txt)}”`;
     }
-    $("#sOffWrap").innerHTML = q.length >= 3 ? `<button class="btn sec full" id="sOff" style="margin-top:8px">${icon("search")} Buscar “${esc(input.value.trim())}” no Open Food Facts</button>` : "";
+    $("#sOffWrap").innerHTML = q.length >= 3 ? $t`<button class="btn sec full" id="sOff" style="margin-top:8px">${icon("search")} Buscar “${esc(input.value.trim())}” no Open Food Facts</button>` : "";
     if ($("#sOff")) $("#sOff").onclick = remote;
   };
   const remote = async () => {
     const q = input.value.trim(); if (q.length < 3) return;
-    $("#sOffWrap").innerHTML = `<div class="note"><span class="spin"></span> Buscando produtos vendidos em Portugal…</div>`;
+    $("#sOffWrap").innerHTML = $t`<div class="note"><span class="spin"></span> Buscando produtos vendidos em Portugal…</div>`;
     try {
       const res = await offSearch(q);
       if (!$("#sOffWrap")) return;
       offCache = Object.fromEntries(res.map(p => ["off-" + p.code, p]));
       $("#sOffWrap").innerHTML = res.length
-        ? `<div class="sec-title" style="margin-top:14px">Open Food Facts</div><div class="results">${res.map(p => resRow({...p, id: "off-" + p.code})).join("")}</div>`
-        : `<div class="empty">Nenhum resultado no Open Food Facts.</div>`;
-    } catch { if ($("#sOffWrap")) $("#sOffWrap").innerHTML = `<div class="warnbox">Não consegui buscar agora (sem conexão ou servidor lento). Tente de novo daqui a pouco.</div>`; }
+        ? $t`<div class="sec-title" style="margin-top:14px">Open Food Facts</div><div class="results">${res.map(p => resRow({...p, id: "off-" + p.code})).join("")}</div>`
+        : $t`<div class="empty">Nenhum resultado no Open Food Facts.</div>`;
+    } catch { if ($("#sOffWrap")) $("#sOffWrap").innerHTML = $t`<div class="warnbox">Não consegui buscar agora (sem conexão ou servidor lento). Tente de novo daqui a pouco.</div>`; }
   };
   input.oninput = local; local();
   $("#sForm").onsubmit = e => { e.preventDefault(); input.blur(); remote(); };
@@ -346,7 +346,7 @@ function searchSheet(opts = {}){
   if ($("#sMeal")) $("#sMeal").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; sMeal = pendingMeal = +b.dataset.m; $("#sMeal").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   if ($("#sPlanName")) $("#sPlanName").onclick = () => {
     const name = input.value.trim(); if (!name) return input.focus();
-    addEntries([makeVague(name, sMeal, curDate)], `Planejado · ${MEALS[sMeal]} · ${relDay(curDate)}`);
+    addEntries([makeVague(name, sMeal, curDate)], $t`Planejado · ${MEALS[sMeal]} · ${relDay(curDate)}`);
   };
   $("#sheet").onclick = e => {
     const r = e.target.closest("[data-rid]"); if (!r) return;
@@ -356,28 +356,28 @@ function searchSheet(opts = {}){
   };
 }
 function resRow(p){
-  const tag = p.recipe ? `<span class="tag">receita</span>` : p.generic ? `<span class="tag">genérico</span>` : "";
+  const tag = p.recipe ? $t`<span class="tag">receita</span>` : p.generic ? $t`<span class="tag">genérico</span>` : "";
   return `<div class="res" data-rid="${esc(p.id)}">${thumb(p, "🛒")}<div class="nm"><div>${p.fav ? `<span class="fav-dot">${icon("star")}</span>` : ""}${esc(p.name)}${tag}</div><small>${esc(p.brand || "")}${badges(p)}</small></div><div class="k">${fmt(num(p.per100?.kcal), 0)}<small> kcal/100${esc(p.unit || "g")}</small></div></div>`;
 }
 
 /* ---------- meus produtos ---------- */
 function myProductsSheet(){
-  openSheet(`<h2>Meus produtos</h2><div class="sub">Tudo que você já escaneou, criou ou favoritou. Apagar um produto não mexe no que já está no diário.</div>
+  openSheet($t`<h2>Meus produtos</h2><div class="sub">Tudo que você já escaneou, criou ou favoritou. Apagar um produto não mexe no que já está no diário.</div>
     <button class="promo" id="mpScan">${icon("scan")}<span><b>Cadastrar produtos</b><small>escaneie o que tem em casa e confira o rótulo, sem lançar no diário</small></span>${icon("right")}</button>
     <div class="links" style="margin-bottom:6px"><button class="linkish" id="mpType">${icon("keyboard")} Digitar código</button><button class="linkish" id="mpNoCode">${icon("edit")} Produto sem código</button></div>
     <form class="sfield" onsubmit="return false">${icon("search")}<input type="search" id="mpIn" placeholder="Filtrar…" autocomplete="off"></form>
     <div id="mpList" class="results"></div>
-    ${S.combos.length ? `<div class="sec-title">Combos</div><div class="results">${S.combos.map(c => `<div class="res" data-cid="${esc(c.id)}"><div class="thumb">${icon("layers")}</div><div class="nm"><div>${esc(c.name)}</div><small>${c.items.length} itens · ${fmt(c.items.reduce((s, x) => s + (num(x.n?.kcal) || 0), 0), 0)} kcal</small></div><button class="round sm" data-delc="${esc(c.id)}" aria-label="Apagar combo">${icon("trash")}</button></div>`).join("")}</div>` : ""}
+    ${S.combos.length ? $t`<div class="sec-title">Combos</div><div class="results">${S.combos.map(c => $t`<div class="res" data-cid="${esc(c.id)}"><div class="thumb">${icon("layers")}</div><div class="nm"><div>${esc(c.name)}</div><small>${c.items.length} itens · ${fmt(c.items.reduce((s, x) => s + (num(x.n?.kcal) || 0), 0), 0)} kcal</small></div><button class="round sm" data-delc="${esc(c.id)}" aria-label="Apagar combo">${icon("trash")}</button></div>`).join("")}</div>` : ""}
     <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="mpRecipe">${icon("pot")} Nova receita</button></div>`);
   const list = () => {
     const q = norm($("#mpIn").value).trim();
     const items = Object.entries(S.products).map(([id, p]) => ({...p, id})).filter(p => !p.generic || p.fav)
       .filter(p => !q || norm(p.name + " " + (p.brand || "")).includes(q))
       .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || a.name.localeCompare(b.name));
-    $("#mpList").innerHTML = items.map(p => `<div class="res" data-mid="${esc(p.id)}">${thumb(p, "🛒")}<div class="nm"><div>${esc(p.name)}${p.recipe ? `<span class="tag">receita</span>` : ""}</div><small>${esc(p.brand || "")} ${fmt(num(p.per100?.kcal), 0)} kcal/100${esc(p.unit || "g")}</small></div>
+    $("#mpList").innerHTML = items.map(p => $t`<div class="res" data-mid="${esc(p.id)}">${thumb(p, "🛒")}<div class="nm"><div>${esc(p.name)}${p.recipe ? $t`<span class="tag">receita</span>` : ""}</div><small>${esc(p.brand || "")} ${fmt(num(p.per100?.kcal), 0)} kcal/100${esc(p.unit || "g")}</small></div>
       <button class="round sm star${p.fav ? " on" : ""}" data-fav="${esc(p.id)}" aria-label="Favorito">${icon("star")}</button>
-      ${p.generic ? "" : `<button class="round sm" data-del="${esc(p.id)}" aria-label="Apagar">${icon("trash")}</button>`}</div>`).join("")
-      || `<div class="empty">${q ? "Nada com esse nome." : "Nenhum produto salvo ainda. Escaneie algo!"}</div>`;
+      ${p.generic ? "" : $t`<button class="round sm" data-del="${esc(p.id)}" aria-label="Apagar">${icon("trash")}</button>`}</div>`).join("")
+      || `<div class="empty">${q ? $t("Nada com esse nome.") : $t("Nenhum produto salvo ainda. Escaneie algo!")}</div>`;
   };
   list(); $("#mpIn").oninput = list;
   $("#mpRecipe").onclick = () => newRecipe();
@@ -390,20 +390,20 @@ function myProductsSheet(){
     if (d){
       const id = d.dataset.del, old = S.products[id];
       delete S.products[id]; save(); list(); renderAll();
-      return toast(`“${old.name}” apagado`, {label: "Desfazer", fn: () => { S.products[id] = old; save(); renderAll(); if ($("#mpList")) list(); }});
+      return toast($t`“${old.name}” apagado`, {label: $t("Desfazer"), fn: () => { S.products[id] = old; save(); renderAll(); if ($("#mpList")) list(); }});
     }
     const dc = e.target.closest("[data-delc]");
     if (dc){
       const i = S.combos.findIndex(c => c.id === dc.dataset.delc), old = S.combos[i];
       S.combos.splice(i, 1); save(); renderAll(); myProductsSheet();
-      return toast(`Combo “${old.name}” apagado`, {label: "Desfazer", fn: () => { S.combos.splice(i, 0, old); save(); renderAll(); }});
+      return toast($t`Combo “${old.name}” apagado`, {label: $t("Desfazer"), fn: () => { S.combos.splice(i, 0, old); save(); renderAll(); }});
     }
     const c = e.target.closest("[data-cid]"); if (c) return comboSheet(c.dataset.cid);
     const r = e.target.closest("[data-mid]"); if (!r) return;
     const id = r.dataset.mid, p = S.products[id];
     if (p.recipe) return editRecipe(id, myProductsSheet);
     if (p.generic) return portionSheet(id, p);
-    productForm(p.code || null, p, "", id, () => { toast("Produto salvo"); myProductsSheet(); });
+    productForm(p.code || null, p, "", id, () => { toast($t("Produto salvo")); myProductsSheet(); });
   };
 }
 
@@ -430,37 +430,37 @@ function recipeCalc(d){
 }
 function recipeSheet(){
   const d = draft;
-  openSheet(`<h2>${d.id ? "Editar receita" : "Nova receita"}</h2>
+  openSheet($t`<h2>${d.id ? $t("Editar receita") : $t("Nova receita")}</h2>
     <div class="sub">Junte os ingredientes. Se puder, pese a receita pronta (sem a panela): assim a água que evapora ou que o arroz absorve entra na conta.</div>
     <label class="f">Nome</label><input type="text" id="rName" value="${esc(d.name)}" placeholder="ex: Sopa de legumes da vó">
     <div class="sec-title">Ingredientes</div>
     <div class="card flat" id="rItems">${d.items.length ? d.items.map((it, i) => {
       const p = getProduct(it.productId);
-      return `<div class="ing"><div class="nm"><div>${esc(p?.name || it.name || "Ingrediente removido")}</div><small>${p ? fmt(num(p.per100?.kcal) * it.grams / 100, 0) + " kcal" : "sem dados"}</small></div>
+      return $t`<div class="ing"><div class="nm"><div>${esc(p?.name || it.name || $t("Ingrediente removido"))}</div><small>${p ? fmt(num(p.per100?.kcal) * it.grams / 100, 0) + " kcal" : $t("sem dados")}</small></div>
         <input type="number" inputmode="decimal" class="mini" data-ig="${i}" value="${it.grams}"><span class="u">${esc(p?.unit || "g")}</span>
         <button class="round sm" data-idiv="${i}" aria-label="Usei só uma parte">${icon("calc")}</button>
         <button class="round sm" data-ix="${i}" aria-label="Tirar">${icon("x")}</button></div>`; }).join("")
-      : `<div class="empty">Nenhum ingrediente ainda.</div>`}</div>
+      : $t`<div class="empty">Nenhum ingrediente ainda.</div>`}</div>
     <button class="btn sec full" id="rAdd">${icon("plus")} Adicionar ingrediente</button>
     <div class="grid2">
       <div><label class="f">Peso final pronto (g)</label><input type="text" inputmode="text" id="rTotal" value="${esc(d.totalExpr ?? d.totalGrams ?? "")}" placeholder="soma"></div>
       <div><label class="f">Rende quantas porções?</label><input type="number" inputmode="numeric" id="rServ" value="${d.servings}" min="1"></div>
     </div>
-    ${pots().length ? `<div class="potrow"><small class="muted">Pesou nos potes? Some os pesos (ex.: 1500+1480) e toque nos potes pra descontar:</small><div class="quick sm" id="rPots">${pots().map(t => `<button data-rpot="${fmt(t.g, 0)}">− ${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div></div>`
-      : `<small class="muted">Dá pra somar: 1500+1480. Cadastre seus potes em Ajustes pra descontar o peso deles.</small>`}
+    ${pots().length ? $t`<div class="potrow"><small class="muted">Pesou nos potes? Some os pesos (ex.: 1500+1480) e toque nos potes pra descontar:</small><div class="quick sm" id="rPots">${pots().map(t => `<button data-rpot="${fmt(t.g, 0)}">− ${esc(t.name)} · ${fmt(t.g, 0)} g</button>`).join("")}</div></div>`
+      : $t`<small class="muted">Dá pra somar: 1500+1480. Cadastre seus potes em Ajustes pra descontar o peso deles.</small>`}
     <div class="okbox" id="rSum"></div>
     <div class="warnbox hidden" id="rWarn">Dê um nome e adicione pelo menos um ingrediente.</div>
     <div class="row"><button class="btn sec" id="rCancel">Cancelar</button><button class="btn" id="rSave">Salvar receita</button></div>
-    ${d.id ? `<div class="links"><button class="linkish warn-t" id="rDel">${icon("trash")} Apagar receita</button></div>` : ""}`);
+    ${d.id ? $t`<div class="links"><button class="linkish warn-t" id="rDel">${icon("trash")} Apagar receita</button></div>` : ""}`);
   const sync = () => {
     d.name = $("#rName").value; d.totalExpr = $("#rTotal").value; d.totalGrams = sumExpr(d.totalExpr); d.servings = num($("#rServ").value) || 1;
     $$("[data-ig]").forEach(x => { const g = num(x.value); if (g > 0) d.items[+x.dataset.ig].grams = g; });
     const c = recipeCalc(d);
-    $("#rTotal").placeholder = `soma: ${fmt(c.raw, 0)}`;
+    $("#rTotal").placeholder = $t`soma: ${fmt(c.raw, 0)}`;
     if (/[+\-]/.test(d.totalExpr || "") && d.totalGrams) $("#rTotal").title = `= ${fmt(d.totalGrams, 0)} g`;
     $("#rSum").innerHTML = d.items.length
-      ? `<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g${/[+\-]/.test(d.totalExpr || "") && d.totalGrams ? " pronto (somando e tirando os potes)" : ""}<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b> · P ${fmt(c.sum.prot / c.servings)} · C ${fmt(c.sum.carb / c.servings)} · G ${fmt(c.sum.gord / c.servings)}${c.missing ? `<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
-      : "Adicione os ingredientes pra ver as calorias por porção.";
+      ? $t`<b>${fmt(c.sum.kcal, 0)} kcal</b> no total · ${fmt(c.total, 0)} g${/[+\-]/.test(d.totalExpr || "") && d.totalGrams ? $t(" pronto (somando e tirando os potes)") : ""}<br><b>1 porção ≈ ${fmt(c.serving, 0)} g · ${fmt(c.sum.kcal / c.servings, 0)} kcal</b> · P ${fmt(c.sum.prot / c.servings)} · C ${fmt(c.sum.carb / c.servings)} · G ${fmt(c.sum.gord / c.servings)}${c.missing ? $t`<br>⚠️ ${c.missing} ingrediente(s) sem dados (apagado)` : ""}`
+      : $t("Adicione os ingredientes pra ver as calorias por porção.");
     $("#rItems").querySelectorAll(".ing").forEach((row, i) => { const p = getProduct(d.items[i].productId); if (p) row.querySelector("small").textContent = fmt(num(p.per100?.kcal) * d.items[i].grams / 100, 0) + " kcal"; });
   };
   sync();
@@ -477,18 +477,18 @@ function recipeSheet(){
   if ($("#rDel")) $("#rDel").onclick = () => {
     const id = d.id, old = S.products[id];
     delete S.products[id]; save(); draft = null; closeSheet(); renderAll();
-    toast(`Receita “${old.name}” apagada`, {label: "Desfazer", fn: () => { S.products[id] = old; save(); renderAll(); }});
+    toast($t`Receita “${old.name}” apagada`, {label: $t("Desfazer"), fn: () => { S.products[id] = old; save(); renderAll(); }});
   };
   $("#rSave").onclick = () => {
     sync();
     const name = d.name.trim(), c = recipeCalc(d);
     if (!name || !d.items.length || !c.per100){ $("#rWarn").classList.remove("hidden"); return; }
     const id = d.id || "rec-" + uid(), old = S.products[id] || {};
-    const units = [["1 porção", Math.round(c.serving)]]; if (c.servings > 1) units.push(["receita inteira", Math.round(c.total)]);
+    const units = [[$t("1 porção"), Math.round(c.serving)]]; if (c.servings > 1) units.push([$t("receita inteira"), Math.round(c.total)]);
     S.products[id] = {...old, name, brand: "", unit: "g", per100: c.per100, units, portion: null, source: "recipe", hasNutrition: true,
       recipe: {items: d.items.map(x => ({productId: x.productId, grams: x.grams, name: getProduct(x.productId)?.name || x.name})), totalGrams: num(d.totalGrams) || null, servings: c.servings},
       lastGrams: old.lastGrams ?? Math.round(c.serving), lastUsed: old.lastUsed || Date.now()};
-    const after = d.after; draft = null; save(); toast(d.id ? "Receita atualizada" : "Receita criada 🍲");
+    const after = d.after; draft = null; save(); toast(d.id ? $t("Receita atualizada") : $t("Receita criada 🍲"));
     if (after) after(); else portionSheet(id, S.products[id]);
   };
 }
@@ -504,8 +504,8 @@ function sumExpr(v){
 /* Usou só uma parte de algo já pronto (ex.: 300 g de um frango que rendeu 900 g) → peso cru proporcional */
 function splitSheet(i){
   const d = draft, it = d.items[i], p = getProduct(it.productId);
-  openSheet(`<h2>Usei só uma parte</h2>
-    <div class="sub">Pra quando você preparou ${esc(p?.name || "o ingrediente")} uma vez e dividiu entre receitas: o app calcula quanto cru foi pra esta.</div>
+  openSheet($t`<h2>Usei só uma parte</h2>
+    <div class="sub">Pra quando você preparou ${esc(p?.name || $t("o ingrediente"))} uma vez e dividiu entre receitas: o app calcula quanto cru foi pra esta.</div>
     <label class="f">Peso cru que foi pra panela (tudo)</label><input type="number" inputmode="decimal" id="spRaw" value="${it.grams}">
     <div class="grid2">
       <div><label class="f">Ficou pronto (g, tudo)</label><input type="number" inputmode="decimal" id="spDone" placeholder="ex: 900"></div>
@@ -515,27 +515,27 @@ function splitSheet(i){
     <div class="row"><button class="btn sec" id="spBack">Voltar</button><button class="btn" id="spOk">Usar este peso</button></div>`);
   const calc = () => { const raw = num($("#spRaw").value), done = num($("#spDone").value), used = num($("#spUsed").value);
     return raw > 0 && done > 0 && used > 0 && used <= done ? Math.round(raw * used / done * 10) / 10 : null; };
-  $("#sheet").oninput = () => { const g = calc(); $("#spRes").innerHTML = g ? `Nesta receita: <b>${fmt(g, 0)} g cru</b> (${fmt(num($("#spUsed").value) / num($("#spDone").value) * 100, 0)}% do total)` : "Preencha os pesos (o usado não pode passar do pronto)."; };
+  $("#sheet").oninput = () => { const g = calc(); $("#spRes").innerHTML = g ? $t`Nesta receita: <b>${fmt(g, 0)} g cru</b> (${fmt(num($("#spUsed").value) / num($("#spDone").value) * 100, 0)}% do total)` : $t("Preencha os pesos (o usado não pode passar do pronto)."); };
   $("#spBack").onclick = () => recipeSheet();
-  $("#spOk").onclick = () => { const g = calc(); if (!g) return $("#spDone").focus(); it.grams = g; recipeSheet(); toast(`${p?.name || "Ingrediente"}: ${fmt(g, 0)} g cru`); };
+  $("#spOk").onclick = () => { const g = calc(); if (!g) return $("#spDone").focus(); it.grams = g; recipeSheet(); toast($t`${p?.name || $t("Ingrediente")}: ${fmt(g, 0)} g cru`); };
 }
 
 /* Potes: peso da vasilha vazia pra descontar (Ajustes → Meus potes) */
 const pots = () => Array.isArray(S.settings.pots) ? S.settings.pots.filter(t => t && t.name && t.g > 0) : [];
 function potsSheet(){
   const list = pots();
-  openSheet(`<h2>Meus potes</h2>
+  openSheet($t`<h2>Meus potes</h2>
     <div class="sub">Pese cada vasilha vazia uma vez. Depois, ao lançar ou ao pesar uma receita pronta, toque no pote e o app desconta o peso dele.</div>
-    <div class="card flat" id="potList">${list.length ? list.map(t => `<div class="ing"><div class="nm"><div>${esc(t.name)}</div></div>
+    <div class="card flat" id="potList">${list.length ? list.map(t => $t`<div class="ing"><div class="nm"><div>${esc(t.name)}</div></div>
       <input type="number" inputmode="decimal" class="mini" data-potg="${esc(t.id)}" value="${t.g}"><span class="u">g</span>
-      <button class="round sm" data-potx="${esc(t.id)}" aria-label="Apagar">${icon("x")}</button></div>`).join("") : `<div class="empty">Nenhum pote ainda.</div>`}</div>
+      <button class="round sm" data-potx="${esc(t.id)}" aria-label="Apagar">${icon("x")}</button></div>`).join("") : $t`<div class="empty">Nenhum pote ainda.</div>`}</div>
     <div class="grid2"><div><label class="f">Nome</label><input type="text" id="potN" placeholder="ex: Pyrex grande"></div>
       <div><label class="f">Peso vazio (g)</label><input type="number" inputmode="decimal" id="potG" placeholder="ex: 320"></div></div>
     <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="potAdd">${icon("plus")} Adicionar pote</button></div>`);
   const put = arr => { S.settings.pots = arr; save(); };
   $("#potList").oninput = e => { const id = e.target.dataset.potg; if (!id) return; const g = num(e.target.value); if (g > 0) put(pots().map(t => t.id === id ? {...t, g} : t)); };
   $("#potList").onclick = e => { const id = e.target.closest("[data-potx]")?.dataset.potx; if (!id) return;
-    const old = pots(); put(old.filter(t => t.id !== id)); potsSheet(); toast("Pote apagado", {label: "Desfazer", fn: () => { put(old); potsSheet(); }}); };
+    const old = pots(); put(old.filter(t => t.id !== id)); potsSheet(); toast($t("Pote apagado"), {label: $t("Desfazer"), fn: () => { put(old); potsSheet(); }}); };
   $("#potAdd").onclick = () => { const name = $("#potN").value.trim(), g = num($("#potG").value);
     if (!name) return $("#potN").focus(); if (!(g > 0)) return $("#potG").focus();
     put([...pots(), {id: "pt-" + uid(), name, g}]); potsSheet(); toast(`${name} · ${fmt(g, 0)} g`); };
@@ -546,15 +546,15 @@ function potsSheet(){
    ========================================================= */
 function saveComboSheet(date, meal){
   const items = S.entries.filter(e => e.date === date && e.meal === meal); if (!items.length) return;
-  openSheet(`<h2>Salvar como combo</h2><div class="sub">${items.length} itens · ${fmt(totals(items).kcal, 0)} kcal. Depois é só um toque pra adicionar tudo de novo.</div>
-    <label class="f">Nome do combo</label><input type="text" id="cName" value="${esc("Meu " + MEALS[meal].toLowerCase())}">
+  openSheet($t`<h2>Salvar como combo</h2><div class="sub">${items.length} itens · ${fmt(totals(items).kcal, 0)} kcal. Depois é só um toque pra adicionar tudo de novo.</div>
+    <label class="f">Nome do combo</label><input type="text" id="cName" value="${esc($t`Meu ${MEALS[meal].toLowerCase()}`)}">
     <div class="card flat">${items.map(e => `<div class="ing"><div class="nm"><div>${esc(e.name)}</div><small>${fmt(e.grams, 0)} ${esc(e.unit || "g")} · ${fmt(e.n?.kcal, 0)} kcal</small></div></div>`).join("")}</div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="cSave">${icon("layers")} Salvar combo</button></div>`);
   setTimeout(() => { const i = $("#cName"); i?.focus(); i?.select(); }, 60);
   $("#cSave").onclick = () => {
     const name = $("#cName").value.trim() || MEALS[meal];
     S.combos.push({id: "cb-" + uid(), name, meal, items: items.map(e => ({productId: e.productId || null, grams: e.grams, unit: e.unit || "g", name: e.name, n: e.n}))});
-    save(); closeSheet(); renderAll(); buzz(); toast(`Combo “${name}” salvo`);
+    save(); closeSheet(); renderAll(); buzz(); toast($t`Combo “${name}” salvo`);
   };
 }
 function comboSheet(cid){
@@ -562,7 +562,7 @@ function comboSheet(cid){
   let meal = pendingMeal ?? c.meal ?? mealByHour();
   const plan = isPlanning(curDate);
   const nutsFor = (it, g) => { const p = it.productId ? getProduct(it.productId) : null; if (p) return scaleNuts(p.per100, g); const f = g / (it.grams || 1); return Object.fromEntries(NUTS.map(n => [n.k, it.n?.[n.k] == null ? null : it.n[n.k] * f])); };
-  openSheet(`<h2>${esc(c.name)}</h2><div class="sub">Desmarque o que não comeu hoje ou ajuste as quantidades.</div>
+  openSheet($t`<h2>${esc(c.name)}</h2><div class="sub">Desmarque o que não comeu hoje ou ajuste as quantidades.</div>
     <div class="card flat" id="cbItems">${c.items.map((it, i) => `<label class="ing chk"><input type="checkbox" data-ck="${i}" checked><div class="nm"><div>${esc(it.name)}</div><small data-kc="${i}"></small></div>
       <input type="number" inputmode="decimal" class="mini" data-cg="${i}" value="${it.grams}"><span class="u">${esc(it.unit || "g")}</span></label>`).join("")}</div>
     <label class="f">Refeição</label>
@@ -572,7 +572,7 @@ function comboSheet(cid){
   const upd = () => {
     let k = 0, n = 0;
     for (const s of sel()){ const v = nutsFor(s.it, s.g); $(`[data-kc="${s.i}"]`).textContent = `${fmt(v.kcal, 0)} kcal`; if (s.on && s.g > 0){ k += v.kcal || 0; n++; } }
-    $("#cbAdd").textContent = n ? `${plan ? "Planejar" : "Adicionar"} ${n} ${n === 1 ? "item" : "itens"} · ${fmt(k, 0)} kcal` : "Nada marcado";
+    $("#cbAdd").textContent = n ? `${plan ? $t("Planejar") : $t("Adicionar")} ${n} ${n === 1 ? $t("item") : $t("itens")} · ${fmt(k, 0)} kcal` : $t("Nada marcado");
     $("#cbAdd").disabled = !n;
   };
   upd(); $("#cbItems").oninput = upd; $("#cbItems").onchange = upd;

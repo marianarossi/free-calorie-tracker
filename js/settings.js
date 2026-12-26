@@ -3,13 +3,13 @@
    AJUSTES: metas, calculadora, aparência, backup
    ========================================================= */
 const ACTIVITY = [
-  [1.2,   "Sedentário",    "pouco ou nenhum exercício"],
-  [1.375, "Leve",          "exercício 1–3× por semana"],
-  [1.55,  "Moderado",      "exercício 3–5× por semana"],
-  [1.725, "Intenso",       "exercício 6–7× por semana"],
-  [1.9,   "Muito intenso", "trabalho físico + treino"],
+  [1.2,   $t("Sedentário"),    $t("pouco ou nenhum exercício")],
+  [1.375, $t("Leve"),          $t("exercício 1–3× por semana")],
+  [1.55,  $t("Moderado"),      $t("exercício 3–5× por semana")],
+  [1.725, $t("Intenso"),       $t("exercício 6–7× por semana")],
+  [1.9,   $t("Muito intenso"), $t("trabalho físico + treino")],
 ];
-const OBJECTIVES = [[-0.75, "Perder 0,75 kg/sem"], [-0.5, "Perder 0,5 kg/sem"], [-0.25, "Perder 0,25 kg/sem"], [0, "Manter o peso"], [0.25, "Ganhar 0,25 kg/sem"]];
+const OBJECTIVES = [[-0.75, $t("Perder 0,75 kg/sem")], [-0.5, $t("Perder 0,5 kg/sem")], [-0.25, $t("Perder 0,25 kg/sem")], [0, $t("Manter o peso")], [0.25, $t("Ganhar 0,25 kg/sem")]];
 
 function lastWeightKg(){ return weightsSorted().pop()?.kg ?? null; }
 function bmr(p, kg){
@@ -47,7 +47,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyThe
 function settingsSheet(){
   const G = S.goals, P = S.profile, st = S.settings;
   const last = st.lastExport ? Math.floor((Date.now() - st.lastExport) / 864e5) : null;
-  openSheet(`<h2>Ajustes</h2>
+  openSheet($t`<h2>Ajustes</h2>
     <button class="promo" id="calcBtn">${icon("calc")}<span><b>Calcular minhas metas</b><small>idade, altura, atividade e objetivo → calorias e macros sob medida</small></span>${icon("right")}</button>
     <div class="sec-title">Metas diárias</div>
     <div class="grid2">${NUTS.map(n => `<div><label class="f">${esc(n.n)} (${n.u})</label><input type="number" inputmode="decimal" id="g_${n.k}" value="${G[n.k]}"></div>`).join("")}
@@ -65,15 +65,18 @@ function settingsSheet(){
     <div><label class="f">Peso meta (kg)</label><input type="number" inputmode="decimal" id="gKg" value="${P.goalKg ?? ""}" placeholder="opcional"></div></div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="setSave">Salvar</button></div>
     <div class="sec-title">Aparência</div>
-    <div class="seg" id="themeSeg">${[["auto", "Automático"], ["light", "Claro"], ["dark", "Escuro"]].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="seg" id="themeSeg">${[["auto", $t("Automático")], ["light", $t("Claro")], ["dark", $t("Escuro")]].map(([k, l]) => `<button data-th="${k}" class="${st.theme === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="sec-title">Idioma</div>
+    <div class="seg" id="langSeg">${[["pt", "Português"], ["en", "English"], ["mix", $t("Personalizado")]].map(([k, l]) => `<button data-l="${k}" class="${LANG_MODE === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="note" style="text-align:left;margin:6px 2px 0">Personalizado: tudo em português, menos os exercícios, que ficam em inglês. O que você escreveu (alimentos, notas) não muda.</div>
     <div class="sec-title">Seus alimentos</div>
     <button class="promo alt" id="openCatalog">${icon("scan")}<span><b>Cadastrar produtos</b><small>escaneie o que você tem em casa pra lançar mais rápido depois</small></span>${icon("right")}</button>
     <div class="row"><button class="btn sec" id="openMine">${icon("box")} Meus produtos</button><button class="btn sec" id="openRecipe">${icon("pot")} Nova receita</button></div>
     <button class="btn sec full" id="openPots">${icon("scale")} Meus potes (peso da vasilha)</button>
     <div class="sec-title">Sincronização</div>
-    <button class="promo alt" id="syncBtn">${icon("refresh")}<span><b>${syncReady() ? "Sincronizando com o GitHub" : "Sincronizar com o GitHub"}</b><small id="syncStatus">${syncStatusHTML()}</small></span>${icon("right")}</button>
+    <button class="promo alt" id="syncBtn">${icon("refresh")}<span><b>${syncReady() ? $t("Sincronizando com o GitHub") : $t("Sincronizar com o GitHub")}</b><small id="syncStatus">${syncStatusHTML()}</small></span>${icon("right")}</button>
     <div class="sec-title">Backup</div>
-    <div class="sub">${syncReady() ? "Uma cópia extra em arquivo, por garantia." : "Os dados ficam só neste aparelho/navegador."} ${last == null ? "Você ainda não exportou nenhum backup." : `Último backup há ${last} ${last === 1 ? "dia" : "dias"}.`}</div>
+    <div class="sub">${syncReady() ? $t("Uma cópia extra em arquivo, por garantia.") : $t("Os dados ficam só neste aparelho/navegador.")} ${last == null ? $t("Você ainda não exportou nenhum backup.") : $t`Último backup há ${last} ${last === 1 ? $t("dia") : $t("dias")}.`}</div>
     <div class="row"><button class="btn sec" id="exp">${icon("download")} Exportar</button><button class="btn sec" id="imp">${icon("upload")} Importar</button></div>
     <div class="note" style="margin-top:16px">${S.entries.length} registros de comida · ${Object.keys(S.products).length} produtos salvos · ${S.weights.length} pesagens · ${S.combos.length} combos · ${Object.keys(S.workouts).length} treinos<br>
     Dados de produtos: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`);
@@ -89,12 +92,16 @@ function settingsSheet(){
     const mk = num($("#g_min").value); if (mk && mk >= 800 && mk <= 4000) S.profile.minKcal = Math.round(mk); else delete S.profile.minKcal;
     S.profile.heightCm = num($("#hCm").value); S.profile.goalKg = num($("#gKg").value);
     S.settings.mealTimes = mealTimesOf(DEFAULT_MEAL_TIMES.map((_, i) => $("#mt_" + i).value));
-    save(); closeSheet(); renderAll(); toast("Ajustes salvos");
+    save(); closeSheet(); renderAll(); toast($t("Ajustes salvos"));
   };
   $("#themeSeg").onclick = e => {
     const b = e.target.closest("[data-th]"); if (!b) return;
     S.settings.theme = b.dataset.th; save(); applyTheme();
     $("#themeSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  };
+  $("#langSeg").onclick = e => {
+    const b = e.target.closest("[data-l]"); if (!b || b.dataset.l === LANG_MODE) return;
+    S.settings.lang = b.dataset.l; save(); location.reload(); // os textos são montados ao carregar
   };
   $("#openMine").onclick = myProductsSheet;
   $("#openCatalog").onclick = catalogStart;
@@ -108,7 +115,7 @@ function settingsSheet(){
 function goalCalcSheet(){
   const P = {...S.profile}; P.activity ??= 1; P.rateKg ??= -0.5;
   let kg = lastWeightKg();
-  openSheet(`<h2>Calcular metas</h2><div class="sub">Estimativa pela fórmula de Mifflin-St Jeor. É um ponto de partida: depois de umas semanas, a aba Progresso mostra o seu gasto real.</div>
+  openSheet($t`<h2>Calcular metas</h2><div class="sub">Estimativa pela fórmula de Mifflin-St Jeor. É um ponto de partida: depois de umas semanas, a aba Progresso mostra o seu gasto real.</div>
     <label class="f">Sexo (pra fórmula)</label>
     <div class="seg" id="cSex"><button data-s="f" class="${P.sex === "f" ? "on" : ""}">Feminino</button><button data-s="m" class="${P.sex === "m" ? "on" : ""}">Masculino</button></div>
     <div class="grid3">
@@ -128,14 +135,14 @@ function goalCalcSheet(){
     P.activity = +$("#cAct").value; P.rateKg = +$("#cObj").value;
     res = kg ? calcGoals(P, kg) : null;
     $("#cApply").disabled = !res;
-    if (!res){ $("#cRes").innerHTML = `<div class="note">Preencha sexo, ano de nascimento, altura e peso.</div>`; return; }
+    if (!res){ $("#cRes").innerHTML = $t`<div class="note">Preencha sexo, ano de nascimento, altura e peso.</div>`; return; }
     const g = res.goals;
-    $("#cRes").innerHTML = `<div class="calc">
+    $("#cRes").innerHTML = $t`<div class="calc">
       <div class="cr"><span>Metabolismo basal</span><b>${fmt(res.bmr, 0)} kcal</b></div>
       <div class="cr"><span>Gasto estimado no dia</span><b>${fmt(res.tdee, 0)} kcal</b></div>
       <div class="cr big"><span>Sua meta</span><b>${fmt(g.kcal, 0)} kcal</b></div>
-      <div class="cm">${[["prot", "Proteína", g.prot], ["carb", "Carbo", g.carb], ["gord", "Gordura", g.gord], ["fib", "Fibras", g.fibra]].map(([k, l, v]) => `<div style="--c:var(--${k})"><b>${v} g</b><span>${l}</span></div>`).join("")}</div>
-      ${res.floored ? `<div class="warnbox">Ajustei pra ${fmt(g.kcal, 0)} kcal, o mínimo recomendado sem acompanhamento. Pra perder mais rápido que isso, fale com um nutricionista.</div>` : ""}
+      <div class="cm">${[["prot", $t("Proteína"), g.prot], ["carb", $t("Carbo"), g.carb], ["gord", $t("Gordura"), g.gord], ["fib", $t("Fibras"), g.fibra]].map(([k, l, v]) => `<div style="--c:var(--${k})"><b>${v} g</b><span>${l}</span></div>`).join("")}</div>
+      ${res.floored ? $t`<div class="warnbox">Ajustei pra ${fmt(g.kcal, 0)} kcal, o mínimo recomendado sem acompanhamento. Pra perder mais rápido que isso, fale com um nutricionista.</div>` : ""}
     </div>`;
   };
   upd();
@@ -149,7 +156,7 @@ function goalCalcSheet(){
     S.profile = {...S.profile, sex: P.sex, birthYear: P.birthYear, heightCm: P.heightCm, activity: P.activity, rateKg: P.rateKg};
     if (kg && kg !== lastWeightKg() && !S.weights.some(w => w.date === today())) S.weights.push({date: today(), kg: Math.round(kg * 10) / 10});
     save(); closeSheet(); renderAll(); celebrate();
-    toast(`Metas atualizadas: ${fmt(res.goals.kcal, 0)} kcal`, {label: "Desfazer", fn: () => { S.goals = old; save(); renderAll(); }});
+    toast($t`Metas atualizadas: ${fmt(res.goals.kcal, 0)} kcal`, {label: $t("Desfazer"), fn: () => { S.goals = old; save(); renderAll(); }});
   };
 }
 
@@ -158,21 +165,21 @@ function exportData(){
   const blob = new Blob([JSON.stringify({app: "meu-dia", version: 2, exportedAt: new Date().toISOString(), ...S}, null, 1)], {type: "application/json"});
   const file = new File([blob], `meu-dia-backup-${today()}.json`, {type: "application/json"});
   const done = () => { S.settings.lastExport = Date.now(); save(); renderAll(); };
-  if (navigator.canShare?.({files: [file]})){ navigator.share({files: [file], title: "Backup Meu Dia"}).then(done).catch(() => {}); return; }
+  if (navigator.canShare?.({files: [file]})){ navigator.share({files: [file], title: $t("Backup Meu Dia")}).then(done).catch(() => {}); return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  done(); toast("Backup salvo nos downloads");
+  done(); toast($t("Backup salvo nos downloads"));
 }
-const badBackup = () => openSheet(`<h2>Arquivo inválido</h2><div class="warnbox">Não é um backup do Meu Dia.</div><div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
+const badBackup = () => openSheet($t`<h2>Arquivo inválido</h2><div class="warnbox">Não é um backup do Meu Dia.</div><div class="row"><button class="btn sec" data-close>Fechar</button></div>`);
 $("#importInput").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   let d; try { d = JSON.parse(await f.text()); } catch { return badBackup(); }
   if (!d || d.app !== "meu-dia") return badBackup();
   const n = normalize(d);
-  openSheet(`<h2>Importar backup?</h2><div class="sub">${n.entries.length} registros de comida, ${n.weights.length} pesagens, ${Object.keys(n.products).length} produtos, ${n.combos.length} combos, ${Object.keys(n.workouts).length} treinos.</div>
+  openSheet($t`<h2>Importar backup?</h2><div class="sub">${n.entries.length} registros de comida, ${n.weights.length} pesagens, ${Object.keys(n.products).length} produtos, ${n.combos.length} combos, ${Object.keys(n.workouts).length} treinos.</div>
     <div class="row"><button class="btn sec" id="impMerge">Juntar com o atual</button><button class="btn danger" id="impRepl">Substituir tudo</button></div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button></div>`);
-  $("#impRepl").onclick = () => { S = n; save(); applyTheme(); closeSheet(); renderAll(); toast("Backup restaurado"); };
+  $("#impRepl").onclick = () => { S = n; save(); applyTheme(); closeSheet(); renderAll(); toast($t("Backup restaurado")); };
   $("#impMerge").onclick = () => {
     const ids = new Set(S.entries.map(x => x.id));
     S.entries.push(...n.entries.filter(x => !ids.has(x.id)));
@@ -183,6 +190,6 @@ $("#importInput").onchange = async e => {
     for (const k of NEW_KEYS) S[k] = {...n[k], ...S[k]}; // treinos, planos e exercícios: por id
     const ps = new Set(S.periods.map(p => p.start)); S.periods.push(...n.periods.filter(p => !ps.has(p.start)));
     const cids = new Set(S.combos.map(c => c.id)); S.combos.push(...n.combos.filter(c => !cids.has(c.id)));
-    save(); closeSheet(); renderAll(); toast("Backup juntado");
+    save(); closeSheet(); renderAll(); toast($t("Backup juntado"));
   };
 };
