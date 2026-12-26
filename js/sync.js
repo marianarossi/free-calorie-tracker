@@ -208,7 +208,7 @@ async function syncRun(manual){
       // séries que o Claude lançou num treino (ex.: ela manda pelo chat durante o treino)
       const setsOf = doc => new Set(Object.values(doc?.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done).map(x => w.id + it.ex + setKey(x)))));
       const knownSets = new Set([...setsOf(L0), ...setsOf(base)]);
-      const newSets = R && base ? Object.values(M.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done && x.by === "claude" && !knownSets.has(w.id + it.ex + setKey(x))).map(() => it.name))) : [];
+      const newSets = R && base ? Object.values(M.workouts || {}).flatMap(w => (w.items || []).flatMap(it => (it.sets || []).filter(x => x.done && x.by === "claude" && !knownSets.has(w.id + it.ex + setKey(x))).map(() => exName(it)))) : [];
       if (newSets.length && !manual) toast(newSets.length === 1 ? `Série de ${newSets[0]} chegou do Claude` : `${newSets.length} séries chegaram do Claude`, tab !== "train" ? {label: "Ver", fn: () => setTab("train")} : null);
       if (arrived.length && base){ // na 1ª sincronização de um aparelho tudo é "novo": não avisa
         for (const e of arrived) freshIds.add(e.id);

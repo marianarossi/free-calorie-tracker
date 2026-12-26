@@ -49,7 +49,7 @@ Sem build: HTML, CSS e JS puros. Os scripts em `js/` são clássicos (`defer`) e
 `core.js` (utilidades, estado, Open Food Facts, folha, toast) → `food.js` (busca, porção, receitas, combos) → `diary.js` → `scanner.js` → `weight.js` → `progress.js` → `workout.js` (aba Treino) → `settings.js` → `sync.js` (GitHub) → `health.js` (passos e sono, só leitura) → `main.js` (abas e início).
 
 Ao adicionar alimentos genéricos em `foods.js`, coloque sempre **no final**: o id é `gen-<posição>`.
-A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id).
+A biblioteca de exercícios e os planos prontos ficam em `exercises.js` (igual pra todo mundo); o plano e os treinos de cada pessoa ficam nos dados dela. Os ids dos exercícios nunca mudam (o histórico guarda o id). Os nomes aparecem em inglês; o nome em português fica em `pt` e a busca acha pelos dois. A tela sempre mostra o nome atual do id, também nos treinos antigos.
 Coleções novas nos dados entram em `normalize` e `mergeDocs` (`core.js`), `toDoc`/`DOC_ORDER` (`sync.js`) e em `NEW_KEYS`, que protege contra versões antigas que ainda não conhecem a chave.
 Ao mudar arquivos do app, suba a versão de `CACHE` em `sw.js`.
 

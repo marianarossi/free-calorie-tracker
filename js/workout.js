@@ -16,7 +16,7 @@
    Biblioteca e planos prontos: exercises.js. Treino NÃO soma calorias no dia.
    ========================================================= */
 const EX_LIB = (window.EXERCISES || []).map(([id, name, muscle, fam, mode, o = {}]) =>
-  ({id, name, muscle, fam: fam.split("|"), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || ""}));
+  ({id, name, muscle, fam: fam.split("|"), mode, c: !!o.c, uni: !!o.u, t: !!o.t, aviso: o.aviso || "", pt: o.pt || ""}));
 const EX_BY_ID = Object.fromEntries(EX_LIB.map(x => [x.id, x]));
 const CARDIO = window.CARDIO_TYPES || [["outro", "Cardio"]];
 const cardioName = c => CARDIO.find(t => t[0] === c.type)?.[1] || "Cardio";
@@ -59,9 +59,13 @@ const REST_C = 150, REST_I = 75; // descanso: compostos 2–3 min, isolados 1–
 function exInfo(id){
   const own = S.exercises[id], lib = EX_BY_ID[id];
   if (lib) return {...lib, note: own?.note || ""};
-  if (own?.name) return {id, name: own.name, muscle: own.muscle || "peito", fam: [], mode: MODES[own.mode] ? own.mode : "total", c: !!own.c, uni: !!own.uni, t: !!own.t, aviso: "", note: own.note || "", mine: true};
+  if (own?.name) return {id, name: own.name, muscle: own.muscle || "peito", fam: [], mode: MODES[own.mode] ? own.mode : "total", c: !!own.c, uni: !!own.uni, t: !!own.t, aviso: "", pt: own.pt || "", note: own.note || "", mine: true};
   return null;
 }
+/** nome atual do exercício de um treino (os treinos antigos guardam o nome da época, às vezes em português) */
+const exName = it => EX_BY_ID[it.ex]?.name || S.exercises[it.ex]?.name || it.name || it.ex;
+/** a busca acha pelo nome na tela (inglês) e pelo nome em português */
+const exMatches = (x, words) => [x.name, x.pt].some(n => n && words.every(wd => norm(n).includes(wd)));
 const allExercises = () => [...EX_LIB.map(x => exInfo(x.id)), ...Object.keys(S.exercises).filter(id => !EX_BY_ID[id] && S.exercises[id]?.name).map(exInfo)];
 
 /* ---------- contas ---------- */
@@ -444,14 +448,14 @@ function itemHTML(w, it){
   const allDone = it.sets.length > 0 && ds.length === it.sets.length;
   const open = allDone ? openItems.has(it.id) : !closedItems.has(it.id);
   const sum = workSets(it).map(s => setTxt(s, it)).join(" · ");
-  if (!open) return `<div class="wx closed${allDone ? " ok" : ""}" data-it="${it.id}"><button class="wxc" data-a="toggle"><i>${icon(allDone ? "check" : "down")}</i><span><b>${esc(it.name)}</b><small>${esc(sum || `${it.sets.length} séries pra fazer`)}</small></span></button></div>`;
+  if (!open) return `<div class="wx closed${allDone ? " ok" : ""}" data-it="${it.id}"><button class="wxc" data-a="toggle"><i>${icon(allDone ? "check" : "down")}</i><span><b>${esc(exName(it))}</b><small>${esc(sum || `${it.sets.length} séries pra fazer`)}</small></span></button></div>`;
   const reps = it.target ? `${it.target.reps[0]}–${it.target.reps[1]}` : "";
   const tgt = it.target ? `${it.target.sets} × ${reps}${it.t ? " s" : ""}${it.uni ? " por lado" : ""}` : it.uni ? "reps por lado" : "";
   const hint = progressHint(it, last);
   const pend = it.sets.filter(s => !s.done);
   const same = last && pend.length && it.sets.every((s, i) => s.done || (last.sets[i] && +s.kg === +last.sets[i].kg && +s.reps === +last.sets[i].reps));
   return `<div class="wx${allDone ? " ok" : ""}" data-it="${it.id}">
-    <div class="wxh"><button class="wxt" data-a="${allDone ? "toggle" : "hist"}"><small>${esc(muscleLabel(it.muscle))}${tgt ? " · " + esc(tgt) : ""}</small><b>${esc(it.name)}</b></button>
+    <div class="wxh"><button class="wxt" data-a="${allDone ? "toggle" : "hist"}"><small>${esc(muscleLabel(it.muscle))}${tgt ? " · " + esc(tgt) : ""}</small><b>${esc(exName(it))}</b></button>
       <button class="round sm" data-a="swap" aria-label="Trocar exercício">${icon("refresh")}</button><button class="round sm ghost" data-a="more" aria-label="Opções do exercício">${icon("more")}</button></div>
     <div class="wxl">${last ? `última, ${esc(relDay(last.w.date))}: <b>${esc(last.sets.map(s => setTxt(s, last.it)).join(" · "))}</b>${last.it.mode !== it.mode ? ` (${esc(MODES[last.it.mode]?.[1] || "")})` : ""}` : "primeira vez: anote o peso e as repetições"}</div>
     ${x?.note ? `<div class="wxn">${icon("note")}${esc(x.note)}</div>` : ""}${x?.aviso ? `<div class="wxn warn">${esc(x.aviso)}</div>` : ""}
@@ -523,7 +527,7 @@ $("#trainBody").addEventListener("click", e => {
     const allDone = doneSets(it).length === it.sets.length;
     if (allDone) openItems.delete(it.id);
     renderLogger(w);
-    if (!s.warmup && best > 0 && metric(it, s) > best + 1e-9){ celebrate(); toast(`Recorde em ${it.name}: ${setTxt(s, it)} 🏆`); }
+    if (!s.warmup && best > 0 && metric(it, s) > best + 1e-9){ celebrate(); toast(`Recorde em ${exName(it)}: ${setTxt(s, it)} 🏆`); }
     if (!w.done && S.settings.restTimer !== false && !(allDone && w.items.every(x => doneSets(x).length === x.sets.length))) startRest(exInfo(it.ex)?.c ? REST_C : REST_I);
     return;
   }
@@ -535,7 +539,7 @@ $("#trainBody").addEventListener("click", e => {
     openItems.delete(it.id);
     markHabit(w); saveW(w); buzz([12, 40, 12]); renderLogger(w);
     const pr = best > 0 ? workSets(it).filter(s => metric(it, s) > best + 1e-9).sort((x, y) => metric(it, y) - metric(it, x))[0] : null;
-    if (pr){ celebrate(); toast(`Recorde em ${it.name}: ${setTxt(pr, it)} 🏆`); }
+    if (pr){ celebrate(); toast(`Recorde em ${exName(it)}: ${setTxt(pr, it)} 🏆`); }
     const nx = w.items.find(x => doneSets(x).length < x.sets.length);
     if (nx) setTimeout(() => $(`#trainBody [data-it="${nx.id}"]`)?.scrollIntoView({behavior: REDUCED_MOTION.matches ? "auto" : "smooth", block: "start"}), 80);
     return;
@@ -610,7 +614,7 @@ $("#trainBody").addEventListener("focusin", e => { const i = e.target.closest("[
 function setMenu(wid, itId, i){
   const w = S.workouts[wid], it = findItem2(w, itId), s = it?.sets[i]; if (!s) return;
   const go = fn => () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet(); fn(W, I); saveW(W); closeSheet(); renderTrain(); };
-  actionSheet(`Série ${i + 1} · ${it.name}`, [
+  actionSheet(`Série ${i + 1} · ${exName(it)}`, [
     {icon: "flame", label: s.warmup ? "Não é aquecimento" : "Série de aquecimento", sub: "aquecimento não conta no volume nem nos recordes", fn: go((W, I) => { I.sets[i].warmup ? delete I.sets[i].warmup : I.sets[i].warmup = true; })},
     {icon: "copy", label: "Duplicar série", fn: go((W, I) => { const c = {...I.sets[i]}; delete c.done; delete c.at; I.sets.splice(i + 1, 0, c); })},
     {icon: "trash", label: "Apagar série", danger: true, fn: go((W, I) => { I.sets.splice(i, 1); })},
@@ -620,11 +624,11 @@ function itemMenu(wid, itId){
   const w = S.workouts[wid], it = findItem2(w, itId); if (!it) return;
   const idx = w.items.indexOf(it), x = exInfo(it.ex);
   const go = fn => () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet(); fn(W, I); saveW(W); closeSheet(); renderTrain(); };
-  actionSheet(it.name, [
+  actionSheet(exName(it), [
     {icon: "chart", label: "Ver progresso", sub: "histórico, recordes e gráfico", fn: () => exHistorySheet(it.ex)},
     {icon: "refresh", label: "Trocar por outro", sub: "só hoje ou no plano", fn: () => swapItem(wid, itId)},
     {icon: "scale", label: "Como anotar o peso", sub: MODES[it.mode][0], fn: () => modeSheet(wid, itId)},
-    {icon: "note", label: x?.note ? "Editar nota" : "Nota do exercício", sub: x?.note || "ex.: banco na posição 4, máquina 3 (aparece sempre)", fn: () => noteSheet(it.ex, it.name)},
+    {icon: "note", label: x?.note ? "Editar nota" : "Nota do exercício", sub: x?.note || "ex.: banco na posição 4, máquina 3 (aparece sempre)", fn: () => noteSheet(it.ex, exName(it))},
     ...(idx > 0 ? [{icon: "up", label: "Subir na lista", fn: go((W, I) => { const k = W.items.indexOf(I); W.items.splice(k, 1); W.items.splice(k - 1, 0, I); })}] : []),
     {icon: "trash", label: "Tirar do treino de hoje", danger: true, fn: go((W, I) => { W.items = W.items.filter(y => y !== I); })},
   ]);
@@ -684,11 +688,11 @@ function finishWorkout(wid){
   if (!wHasData(w)){
     delete S.workouts[wid]; save(); viewId = null; trainHome = false; renderAll(); toast("Treino vazio descartado"); return;
   }
-  const skipped = w.items.filter(it => !doneSets(it).length).map(it => it.name);
+  const skipped = w.items.filter(it => !doneSets(it).length).map(it => exName(it));
   const prs = [];
   for (const it of w.items){
     const best = bestBefore(it.ex, it.mode, w.id), top = workSets(it).sort((a, b) => metric(it, b) - metric(it, a))[0];
-    if (best > 0 && top && metric(it, top) > best + 1e-9) prs.push(`${it.name}: ${setTxt(top, it)}`);
+    if (best > 0 && top && metric(it, top) > best + 1e-9) prs.push(`${exName(it)}: ${setTxt(top, it)}`);
   }
   cleanWorkout(w); w.done = true; w.finishedAt = Date.now();
   markHabit(w); saveW(w); syncSoon(1000);
@@ -707,7 +711,7 @@ function finishWorkout(wid){
 /* ----- trocar / adicionar exercício ----- */
 function swapItem(wid, itId){
   const it = findItem2(S.workouts[wid], itId); if (!it) return;
-  exPicker({title: "Trocar exercício", sub: `No lugar de ${it.name}`, cur: it.ex, onPick: ex => {
+  exPicker({title: "Trocar exercício", sub: `No lugar de ${exName(it)}`, cur: it.ex, onPick: ex => {
     const w = S.workouts[wid], I = findItem2(w, itId); if (!I) return closeSheet();
     if (ex === I.ex) return closeSheet();
     const planEx = I.from || I.ex, ni = makeItem(ex, I.target, w);
@@ -749,7 +753,7 @@ function exPicker({title, sub = "", cur = null, onPick}){
       if (fam.length) h += `<div class="sec-title">Parecidos</div>` + fam.map(row).join("");
       if (same.length) h += `<div class="sec-title">Outros de ${esc(muscleLabel(c.muscle).toLowerCase())}</div>` + same.map(row).join("");
     } else {
-      const hits = all.filter(x => (!mus || x.muscle === mus) && words.every(wd => norm(x.name).includes(wd)));
+      const hits = all.filter(x => (!mus || x.muscle === mus) && exMatches(x, words));
       h += hits.length ? hits.map(row).join("") : `<div class="empty">Nada com esse nome${mus ? " nesse músculo" : ""}.</div>`;
     }
     h += `<button class="res new" data-new="1">${icon("plus")}<span class="nm"><div>Criar exercício${q.trim() ? ` “${esc(q.trim())}”` : ""}</div><small>um que não está na lista</small></span></button>`;
@@ -766,7 +770,7 @@ function exPicker({title, sub = "", cur = null, onPick}){
 function newExerciseSheet(name, muscle, onPick){
   let mus = muscle || "peito", mode = "total";
   openSheet(`<h2>Novo exercício</h2>
-    <label class="f">Nome</label><input type="text" id="nxName" value="${esc(name)}" placeholder="ex.: Remada no TRX" maxlength="80">
+    <label class="f">Nome</label><input type="text" id="nxName" value="${esc(name)}" placeholder="ex.: TRX row" maxlength="80">
     <label class="f">Músculo principal</label><div class="quick" id="nxMus">${WMUSCLES.map(([k, l]) => `<button data-m="${k}" class="${k === mus ? "on" : ""}">${l}</button>`).join("")}</div>
     <label class="f">Como anota o peso</label><select id="nxMode">${Object.entries(MODES).map(([k, [l]]) => `<option value="${k}"${k === mode ? " selected" : ""}>${l}</option>`).join("")}</select>
     <label class="ing chk"><input type="checkbox" id="nxUni"><span>Unilateral (reps por lado)</span></label>
@@ -776,7 +780,7 @@ function newExerciseSheet(name, muscle, onPick){
   if (!name) setTimeout(() => $("#nxName")?.focus(), 60);
   $("#nxSave").onclick = () => {
     const nm = $("#nxName").value.trim(); if (!nm){ $("#nxName").focus(); return; }
-    const dup = allExercises().find(x => norm(x.name) === norm(nm)); if (dup) return onPick(dup.id);
+    const dup = allExercises().find(x => [x.name, x.pt].some(n => n && norm(n) === norm(nm))); if (dup) return onPick(dup.id);
     const id = "my-" + uid(), o = {name: nm, muscle: mus, mode: $("#nxMode").value};
     if ($("#nxUni").checked) o.uni = true;
     if ($("#nxC").checked) o.c = true;
@@ -978,7 +982,7 @@ function exSessions(ex){
 }
 function exProgressSheet(){
   const ids = [...new Set(workoutsSorted().flatMap(w => w.items.filter(it => workSets(it).length).map(it => it.ex)))];
-  const rows = ids.map(ex => { const ss = exSessions(ex), l = ss.at(-1); return {ex, ss, l, name: exInfo(ex)?.name || l.it.name}; }).sort((a, b) => b.l.w.date.localeCompare(a.l.w.date));
+  const rows = ids.map(ex => { const ss = exSessions(ex), l = ss.at(-1); return {ex, ss, l, name: exName(l.it)}; }).sort((a, b) => b.l.w.date.localeCompare(a.l.w.date));
   openSheet(`<h2>Progresso por exercício</h2><div class="sub">Toque num exercício pra ver o gráfico e os recordes.</div>
     <div class="hlist">${rows.map(r => { const f = r.ss.filter(s => s.it.mode === r.l.it.mode)[0], d = r.l.it.t || r.l.it.mode === "corpo" ? 0 : (+r.l.best.kg || 0) - (+f.best.kg || 0);
       return `<button class="hrw" data-ex="${esc(r.ex)}"><span><b>${esc(r.name)}</b><small>${esc(relDay(r.l.w.date))} · melhor série ${esc(setTxt(r.l.best, r.l.it))} · ${r.ss.length}×${d > 0 ? ` · <span class="upk">+${fmt(d, 2)} ${MODES[r.l.it.mode][1]}</span>` : ""}</small></span>${icon("right")}</button>`; }).join("") || `<div class="empty">Ainda nada registrado.</div>`}</div>
@@ -987,7 +991,7 @@ function exProgressSheet(){
 }
 function exHistorySheet(ex, back){
   const all = exSessions(ex), x = exInfo(ex);
-  const name = x?.name || all.at(-1)?.it.name || ex;
+  const name = x?.name || (all.length ? exName(all.at(-1).it) : ex);
   const mode = all.at(-1)?.it.mode || x?.mode || "total", ss = all.filter(s => s.it.mode === mode);
   const rec = [...ss].sort((a, b) => b.m - a.m)[0];
   const it0 = ss.at(-1)?.it || {mode, t: x?.t};
