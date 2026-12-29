@@ -62,6 +62,7 @@ window.EXERCISES = [
   // bíceps
   ["rosca-alternada",          "Alternating dumbbell curl (with rotation)", "biceps", "rosca",           "halter", {pt: "Rosca alternada com rotação"}],
   ["rosca-direta-barra",       "Barbell curl",                              "biceps", "rosca",           "total",  {pt: "Rosca direta com barra"}],
+  ["rosca-barra-w",            "EZ-bar curl",                               "biceps", "rosca",           "total",  {pt: "Rosca direta com barra W"}],
   ["rosca-polia",              "Cable curl",                                "biceps", "rosca",           "total",  {pt: "Rosca na polia"}],
   ["rosca-scott",              "Machine preacher curl",                     "biceps", "rosca|rosca-alongada", "total", {pt: "Rosca Scott na máquina"}],
   ["rosca-inclinada",          "Incline dumbbell curl (~30° bench)",        "biceps", "rosca-alongada",  "halter", {pt: "Rosca inclinada com halter (banco ~30°)"}],
@@ -83,12 +84,14 @@ window.EXERCISES = [
   ["leg-press",                "Leg press (45°)",                           "quadriceps", "leg-press|agachamento", "lado", {pt: "Leg press 45°", c: 1}],
   ["leg-press-horizontal",     "Horizontal leg press",                      "quadriceps", "leg-press",   "total",  {pt: "Leg press horizontal", c: 1}],
   ["afundo",                   "Lunge / Bulgarian split squat",             "quadriceps", "afundo",      "halter", {pt: "Afundo / agachamento búlgaro", c: 1, u: 1}],
+  ["step-up",                  "Dumbbell step-up",                          "quadriceps", "afundo",      "halter", {pt: "Subida no banco com halter (step-up)", c: 1, u: 1}],
   ["extensora",                "Leg extension",                             "quadriceps", "extensora",   "total",  {pt: "Cadeira extensora"}],
   ["extensora-unilateral",     "Single-leg extension",                      "quadriceps", "extensora",   "total",  {pt: "Cadeira extensora unilateral", u: 1}],
   ["flexora-sentada",          "Seated leg curl",                           "posterior", "flexora",      "total",  {pt: "Flexora sentada"}],
   ["flexora-deitada",          "Lying leg curl",                            "posterior", "flexora",      "total",  {pt: "Flexora deitada"}],
   ["flexora-em-pe",            "Standing single-leg curl",                  "posterior", "flexora",      "total",  {pt: "Flexora em pé unilateral", u: 1}],
   ["stiff",                    "Stiff-leg deadlift",                        "posterior", "terra",        "total",  {pt: "Stiff", c: 1}],
+  ["stiff-halter",             "Dumbbell Romanian deadlift",                "posterior", "terra",        "halter", {pt: "Terra romeno com halter", c: 1}],
   ["levantamento-terra",       "Deadlift",                                  "posterior", "terra",        "total",  {pt: "Levantamento terra", c: 1}],
   ["gluteo-maquina",           "Machine glute kickback",                    "gluteo", "gluteo",          "total",  {pt: "Glúteo na máquina (coice)", u: 1}],
   ["coice-polia",              "Cable glute kickback",                      "gluteo", "gluteo",          "total",  {pt: "Coice na polia", u: 1}],
@@ -106,8 +109,35 @@ window.EXERCISES = [
 window.CARDIO_TYPES = [["caminhada", "Caminhada"], ["natacao", "Natação"], ["bike", "Bike"], ["eliptico", "Elíptico"], ["escada", "Escada"], ["corrida", "Corrida"], ["outro", "Outro"]];
 
 // Planos prontos pra começar (depois cada pessoa edita o seu).
-// Cada exercício: [id, séries, reps mín, reps máx]
+// Cada exercício: [id, séries, reps mín, reps máx, técnica?] (técnica: tech, em workout.js)
 window.PLAN_TEMPLATES = [
+  {name: "Corpo todo · 3 dias", sub: "o corpo inteiro em cada treino, com exercícios diferentes", days: [
+    {name: "Corpo todo A", items: [["agachamento-hack", 3, 6, 10], ["supino-reto-maquina", 3, 8, 12], ["puxada-frontal", 3, 8, 12], ["flexora-sentada", 2, 10, 15], ["elevacao-lateral", 2, 12, 20], ["abdominal-polia", 2, 10, 15]]},
+    {name: "Corpo todo B", items: [["stiff", 3, 8, 12], ["desenvolvimento", 3, 8, 12], ["remada-sentada", 3, 8, 12], ["extensora", 2, 12, 15], ["rosca-alternada", 2, 8, 12], ["triceps-corda", 2, 10, 15]]},
+    {name: "Corpo todo C", items: [["leg-press", 3, 10, 12], ["supino-inclinado-halter", 3, 8, 12], ["remada-maquina-apoio", 3, 8, 12], ["elevacao-pelvica-maquina", 3, 8, 12], ["crucifixo-inverso", 2, 12, 20], ["panturrilha-sentada", 2, 10, 15]]},
+  ]},
+  {name: "Empurrar, puxar e pernas · 3 dias", sub: "peito, ombro e tríceps; costas e bíceps; pernas", days: [
+    {name: "Empurrar", items: [["supino-reto-maquina", 3, 8, 12], ["supino-inclinado-halter", 3, 8, 12], ["desenvolvimento", 2, 8, 12], ["elevacao-lateral", 3, 12, 20], ["triceps-corda", 3, 10, 15]]},
+    {name: "Puxar", items: [["puxada-frontal", 3, 8, 12], ["remada-sentada", 3, 8, 12], ["pullover-polia", 2, 12, 15], ["crucifixo-inverso", 3, 12, 20], ["rosca-alternada", 3, 8, 12]]},
+    {name: "Pernas", items: [["agachamento-hack", 3, 6, 10], ["stiff", 3, 8, 12], ["leg-press", 2, 10, 12], ["flexora-sentada", 3, 10, 15], ["elevacao-pelvica-maquina", 3, 8, 12], ["panturrilha-sentada", 3, 10, 15]]},
+  ]},
+  {name: "Superior, inferior e corpo todo · 3 dias", sub: "cada músculo 2 vezes por semana", days: [
+    {name: "Superior", items: [["supino-reto-maquina", 3, 8, 12], ["puxada-frontal", 3, 8, 12], ["desenvolvimento", 2, 8, 12], ["remada-sentada", 3, 8, 12], ["triceps-corda", 2, 10, 15], ["rosca-alternada", 2, 8, 12]]},
+    {name: "Inferior", items: [["agachamento-hack", 3, 6, 10], ["flexora-sentada", 3, 10, 15], ["extensora", 2, 12, 15], ["elevacao-pelvica-maquina", 3, 8, 12], ["panturrilha-sentada", 3, 10, 15]]},
+    {name: "Corpo todo", items: [["leg-press", 3, 10, 12], ["supino-inclinado-halter", 3, 8, 12], ["remada-maquina-apoio", 3, 8, 12], ["stiff", 2, 8, 12], ["elevacao-lateral", 3, 12, 20], ["abdominal-polia", 2, 10, 15]]},
+  ]},
+  // Jeff Nippard, plano gratuito: jeffnippard.com/blogs/news/the-best-science-based-minimalist-workout-plan-under-45-mins
+  // 4–10 reps = 1 série pesada (4–6) + 1 mais leve (8–10). Os drop sets são os do original; myo-reps ficam de fora.
+  // 3 dias: ele manda manter o dia 1, dividir o dia 2 em superior e inferior e somar um pouco de volume; a divisão e os extras são nossos.
+  {name: "Jeff Nippard minimalista · 3 dias", sub: "adaptado do plano gratuito dele; poucas séries, perto da falha", days: [
+    {name: "Corpo todo", items: [["supino-reto-halter", 2, 4, 10], ["stiff-halter", 2, 8, 10], ["puxada-frontal", 2, 10, 12], ["step-up", 1, 8, 10], ["triceps-frances-polia", 1, 12, 15, {drops: 1, fail: "last"}], ["elevacao-lateral-maquina", 1, 12, 15, {drops: 1, fail: "last"}], ["panturrilha-leg-press", 1, 12, 15, {drops: 1, fail: "last"}]]},
+    {name: "Superior", items: [["supino-inclinado-smith", 3, 10, 12], ["remada-cavalinho", 3, 10, 12], ["rosca-barra-w", 2, 12, 15], ["triceps-frances-polia", 2, 12, 15], ["elevacao-lateral-maquina", 2, 12, 15]]},
+    {name: "Inferior", items: [["agachamento-hack", 3, 4, 10], ["flexora-sentada", 2, 10, 12, {drops: 1, fail: "last"}], ["extensora", 2, 12, 15], ["panturrilha-leg-press", 2, 12, 15], ["abdominal-polia", 2, 12, 15, {drops: 2, fail: "last"}]]},
+  ]},
+  {name: "Jeff Nippard minimalista · 2 dias", sub: "plano gratuito dele, menos de 45 min; poucas séries, até a falha", days: [
+    {name: "Corpo todo A", items: [["supino-reto-halter", 2, 4, 10], ["stiff-halter", 2, 8, 10], ["puxada-frontal", 2, 10, 12], ["step-up", 1, 8, 10], ["triceps-frances-polia", 1, 12, 15, {drops: 1, fail: "last"}], ["elevacao-lateral-maquina", 1, 12, 15, {drops: 1, fail: "last"}], ["panturrilha-leg-press", 1, 12, 15, {drops: 1, fail: "last"}]]},
+    {name: "Corpo todo B", items: [["agachamento-hack", 2, 4, 10], ["supino-inclinado-smith", 2, 10, 12], ["remada-cavalinho", 2, 10, 12], ["flexora-sentada", 1, 10, 12, {drops: 1, fail: "last"}], ["rosca-barra-w", 1, 12, 15], ["abdominal-polia", 1, 12, 15, {drops: 2, fail: "last"}]]},
+  ]},
   {name: "Peito, costas e perna · 5 dias", sub: "peito, costas, perna, peito, costas: na ordem, sem dia fixo", days: [
     {name: "Peito + tríceps + ombro", items: [["supino-reto-maquina", 3, 8, 12], ["supino-inclinado-halter", 3, 8, 12], ["voador", 2, 12, 15], ["elevacao-lateral", 3, 12, 20], ["triceps-corda", 3, 10, 15], ["triceps-frances-polia", 2, 10, 15]]},
     {name: "Costas + bíceps", items: [["puxada-frontal", 3, 8, 12], ["remada-sentada", 3, 8, 12], ["crucifixo-inverso", 3, 12, 20], ["rosca-alternada", 3, 8, 12], ["rosca-inclinada", 2, 10, 15], ["abdominal-polia", 3, 10, 15]]},

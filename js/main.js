@@ -14,7 +14,7 @@ function setTab(t){
   for (const k in VIEWS) $("#view-" + k).classList.toggle("hidden", k !== t);
   renderAll();
 }
-function renderAll(){ splitCardio(); watchImport(); VIEWS[tab](); }
+function renderAll(){ joinTwins(); splitCardio(); watchImport(); VIEWS[tab](); }
 
 /* no computador: clicar, segurar e arrastar com o mouse as faixas que rolam de lado (cartões, filtros, dias do plano) */
 (() => {
@@ -72,7 +72,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("storage", e => { if (e.key === KEY && refreshFromStorage()) renderAll(); });
 
 applyTheme();
-setTab("diary");
+setTab(restoreRest() ? "train" : "diary"); // no meio do descanso: volta direto pro treino
 syncSoon(0);
 healthFetch(true);
 

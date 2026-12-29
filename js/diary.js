@@ -42,8 +42,10 @@ function renderDiary(){
   const live = curDate < today() ? [] : planned, withQty = live.filter(e => !e.vague); // plano vencido não conta
   renderHero(totals(eaten), withQty.length ? totals(withQty) : null, live.length - withQty.length);
   renderWater();
+  renderSupps();
   renderHabits();
   renderHealth();
+  renderCheckin();
   renderInsights();
   renderShortcuts();
   renderTimeline(all, byDate);
@@ -116,10 +118,10 @@ function muscleSheet(date){
 
 /* ---------- faixa da semana ---------- */
 function renderWeek(byDate){
-  const mon = weekStart(curDate), t = today(), g = S.goals.kcal || 2000, end = lastDay();
+  const mon = weekStart(curDate), t = today(), end = lastDay();
   let h = $t`<button class="round sm ghost" id="wkPrev" aria-label="Semana anterior">${icon("left")}</button><div class="days">`;
   for (let i = 0; i < 7; i++){
-    const s = addDays(mon, i), items = byDate.get(s) || [], k = totals(items).kcal;
+    const s = addDays(mon, i), g = goalsFor(s).kcal || 2000, items = byDate.get(s) || [], k = totals(items).kcal;
     const pk = !items.length && s > t ? totals(S.entries.filter(e => e.date === s && e.planned && !e.vague)).kcal : 0; // futuro: o anel mostra o planejado
     const over = k > g * 1.05, pc = over ? 100 : Math.min(100, Math.round((k || pk) / g * 100));
     const lab = `${fmtDay(s, {weekday: "long", day: "numeric", month: "long"})}: ${k ? $t`${fmt(k, 0)} de ${fmt(g, 0)} kcal` : pk ? $t`${fmt(pk, 0)} kcal planejadas` : $t("sem registro")}${over ? $t(", acima da meta") : ""}`;
@@ -134,12 +136,37 @@ $("#week").onclick = e => {
   if (e.target.closest("#wkNext")) setDate(addDays(curDate, 7));
 };
 
+/* ---------- grade da semana: calorias e macros dos 7 dias de uma vez ---------- */
+let gridLeft = false; // false = comido, true = o que falta
+/** uma barrinha fina: o traço é a meta; passou do traço, passou da meta. Mais fraco = planejado */
+const GRID_MAX = 1.25; // altura do quadrado = 125% da meta
+function gridCell(k, v, plan, goal){
+  const pc = x => clamp(x / (goal * GRID_MAX) * 100, 0, 100).toFixed(1), left = Math.max(0, goal - v - plan);
+  return `<span class="wgc" style="--c:var(--${k})"><span>${gridLeft ? `<i style="height:${pc(left)}%"></i>` : `${plan > 0 ? `<i class="pl" style="height:${pc(v + plan)}%"></i>` : ""}<i style="height:${pc(v)}%"></i>`}</span><u></u></span>`;
+}
+function weekGridHTML(mon){
+  const t = today(), end = lastDay(), keys = ["kcal", ...MACROS.map(m => m[0])], none = totals([]);
+  const goalOf = (k, d) => goalsFor(d)[k] || NUTS.find(n => n.k === k).goal;
+  const days = Array.from({length: 7}, (_, i) => { const d = addDays(mon, i), l = dayEntries(d), eaten = l.filter(e => !e.planned);
+    return {d, n: eaten.length, v: totals(eaten), plan: d < t ? none : totals(l.filter(e => e.planned && !e.vague))}; }); // plano vencido não conta
+  const sel = days.find(x => x.d === curDate) || days[0];
+  const cols = days.map(x => `<button class="wgd${x === sel ? " on" : ""}${x.d === t ? " today" : ""}" data-wgd="${x.d}" aria-pressed="${x === sel}"${x.d > end ? " disabled" : ""} aria-label="${fmtDay(x.d, {weekday: "long", day: "numeric", month: "long"})}: ${x.n ? $t`${fmt(x.v.kcal, 0)} de ${fmt(goalOf("kcal", x.d), 0)} kcal` : x.plan.kcal ? $t`${fmt(x.plan.kcal, 0)} kcal planejadas` : $t("sem registro")}">
+    ${keys.map(k => gridCell(k, x.v[k], x.plan[k], goalOf(k, x.d))).join("")}<small>${WEEKDAYS[parseYmd(x.d).getDay()]}</small></button>`).join("");
+  const nums = keys.map(k => { const g = goalOf(k, sel.d), left = Math.round(g) - Math.round(sel.v[k]) - Math.round(sel.plan[k]), u = k === "kcal" ? "" : " g";
+    return `<span>${k === "kcal" ? icon("flame") : macroTag(k)}<span><b>${fmt(gridLeft ? Math.abs(left) : sel.v[k], 0)}</b><small>${!gridLeft ? $t`de ${fmt(g, 0)}` + u : left < 0 ? $t("passou") : $t("falta")}</small></span></span>`; }).join("");
+  const full = days.filter(x => x.n && x.d < t); // hoje ainda está pela metade: fica fora da média
+  const avg = full.length ? Object.fromEntries(keys.map(k => [k, full.reduce((s, x) => s + x.v[k], 0) / full.length])) : null;
+  return $t`<div class="wgb">${cols}<div class="wgn">${nums}<small>${esc(sel.d === t ? $t("Hoje") : fmtDay(sel.d))}</small></div></div>
+    <div class="wgt"><button data-wg="0" class="${gridLeft ? "" : "on"}" aria-pressed="${!gridLeft}">Comido</button><button data-wg="1" class="${gridLeft ? "on" : ""}" aria-pressed="${gridLeft}">Falta</button></div>
+    ${avg ? $t`<div class="wga"><span>Média de ${full.length} ${full.length === 1 ? $t("dia") : $t("dias")}</span>${macroChips(avg, {kcal: true})}</div>` : ""}`;
+}
+
 /* ---------- visão Semana: o que foi comido e o que está planejado, por horário ---------- */
 function renderWeekPlan(mon){
-  const t = today(), g = S.goals.kcal || 2000, end = lastDay();
-  let h = $t`<div class="wpnav"><button class="round sm ghost" id="wpPrev" aria-label="Semana anterior">${icon("left")}</button><b>${fmtDay(mon)} – ${fmtDay(addDays(mon, 6))}</b><button class="round sm ghost" id="wpNext" aria-label="Próxima semana"${addDays(mon, 7) > end ? " disabled" : ""}>${icon("right")}</button></div>`;
+  const t = today(), end = lastDay();
+  let h = $t`<div class="wpnav"><button class="round sm ghost" id="wpPrev" aria-label="Semana anterior">${icon("left")}</button><b>${fmtDay(mon)} – ${fmtDay(addDays(mon, 6))}</b><button class="round sm ghost" id="wpNext" aria-label="Próxima semana"${addDays(mon, 7) > end ? " disabled" : ""}>${icon("right")}</button></div>` + `<div class="card wgrid">${weekBudgetHTML(mon)}${weekGridHTML(mon)}${cycleRowHTML(mon)}</div><div class="card wplist">`;
   for (let i = 0; i < 7; i++){
-    const d = addDays(mon, i), list = dayEntries(d), past = d < t;
+    const d = addDays(mon, i), g = goalsFor(d).kcal || 2000, list = dayEntries(d), past = d < t;
     const eaten = list.filter(e => !e.planned), plan = past ? [] : list.filter(e => e.planned); // plano vencido não conta
     const vague = plan.filter(e => e.vague).length, k = totals(eaten).kcal + totals(plan.filter(e => !e.vague)).kcal;
     const head = eaten.length || plan.length ? `${fmt(k, 0)} <small>/ ${fmt(g, 0)} kcal</small>${vague ? $t`<small> + ${vague} sem quantidade</small>` : ""}` : `<small>${past ? $t("nada registrado") : $t("nada planejado")}</small>`;
@@ -148,16 +175,19 @@ function renderWeekPlan(mon){
       return `<button class="wprow" data-wday="${d}"><span class="wptime">${mealTime(mi)}</span><span class="wpmeal">${m}</span><span class="wpitems">${items.map(e =>
         `<i class="${e.planned ? (past ? "pl stale" : "pl") : ""}">${esc(e.name.split(" · ")[0])}${e.vague ? " <b>?</b>" : ""}</i>`).join(", ")}</span></button>`;
     }).join("");
-    h += `<div class="card wpday${d === t ? " today" : ""}${past ? " past" : ""}${k > g * 1.05 ? " over" : ""}">
+    h += `<div class="wpday${d === t ? " today" : ""}${past ? " past" : ""}${k > g * 1.05 ? " over" : ""}">
       <button class="wphead" data-wday="${d}"><b>${WEEKDAYS[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}${d === t ? $t(" · hoje") : ""}</b><span>${head}</span></button>
       ${k > 0 ? `<div class="wpm">${macroChips(totals([...eaten, ...plan.filter(e => !e.vague)]))}</div>` : ""}${rows}${!past && d <= end ? $t`<button class="linkish wpadd" data-wplan="${d}">${icon("plus")} planejar</button>` : ""}</div>`;
   }
-  h += $t`<div class="note">Planejado não conta nas calorias até você tocar em <b>Comi</b> no dia. <b>?</b> = sem quantidade. Toque num dia pra abrir.</div>`;
+  h += `</div>` + $t`<div class="note">Planejado não conta nas calorias até você tocar em <b>Comi</b> no dia. <b>?</b> = sem quantidade. Toque num dia pra abrir.</div>`;
   $("#weekPlan").innerHTML = h;
 }
 $("#weekPlan").onclick = e => {
   if (e.target.closest("#wpPrev")) return setDate(addDays(curDate, -7));
   if (e.target.closest("#wpNext")) return setDate(addDays(curDate, 7));
+  if (e.target.closest("[data-cycle]")) return kcalCycleSheet();
+  const wg = e.target.closest("[data-wg]"); if (wg){ gridLeft = wg.dataset.wg === "1"; return renderDiary(); }
+  const gd = e.target.closest("[data-wgd]"); if (gd) return gd.disabled ? undefined : setDate(gd.dataset.wgd);
   const p = e.target.closest("[data-wplan]");
   if (p){ curDate = p.dataset.wplan; pendingMeal = curDate === today() ? mealByHour() : 1; return searchSheet({plan: true}); }
   const d = e.target.closest("[data-wday]"); if (d){ curDate = d.dataset.wday; setMode("day"); }
@@ -170,11 +200,14 @@ function goalBar(v, goal){
   return `<i style="width:${pc(v)}%"></i>${v > goal ? `<i class="ex" style="width:${pc(v - goal)}%"></i>` : ""}`;
 }
 function renderHero(t, plan, vagueN = 0){
-  const G = S.goals, g = G.kcal || 2000, over = t.kcal > g;
+  const G = goalsFor(curDate), g = G.kcal || 2000, over = t.kcal > g, hi = isHighDay(curDate);
   countUp($("#kcalBig"), Math.round(t.kcal));
   $("#kcalLbl").textContent = over ? $t`${fmt(t.kcal - g, 0)} kcal acima da meta` : $t`restam ${fmt(g - t.kcal, 0)} kcal`;
-  $("#hGoal").textContent = $t`de ${fmt(g, 0)} kcal`;
+  $("#hGoal").textContent = $t`de ${fmt(g, 0)} kcal` + (hi ? $t(" · dia alto") : "");
   $("#hero").classList.toggle("over", over);
+  const ex = exCredit(curDate);
+  $("#hEx").classList.toggle("hidden", !ex);
+  $("#hEx").innerHTML = ex ? $t`${icon("run")}<span>+${fmt(ex, 0)} kcal do exercício já na meta</span>` : "";
   $("#kbar").innerHTML = goalBar(t.kcal, g);
   $("#hPlan").classList.toggle("hidden", !plan && !vagueN);
   const vTxt = vagueN ? $t`${vagueN} sem quantidade` : "";
@@ -201,7 +234,7 @@ const nutLabel = n => NUT_LABEL[n.k] || n.n.replace(/^(d[ao]s quais|of which) /,
 /** mf = refeição escolhida no filtro (null = o dia todo) */
 function nutSheet(k, date = curDate, mf = null){
   const n = NUTS.find(x => x.k === k); if (!n) return;
-  const gv = S.goals[k] || n.goal, all = dayEntries(date), u = n.u === "kcal" ? " kcal" : " " + n.u;
+  const gv = goalsFor(date)[k] || n.goal, all = dayEntries(date), u = n.u === "kcal" ? " kcal" : " " + n.u;
   const eaten = all.filter(e => !e.planned), plan = date < today() ? [] : all.filter(e => e.planned && !e.vague);
   const val = e => num(e.n?.[k]), sumOf = l => l.reduce((s, e) => s + (val(e) || 0), 0), tot = sumOf(eaten);
   const mealOf = e => e.meal ?? 4, inMeal = e => mf == null || mealOf(e) === mf;
@@ -407,7 +440,7 @@ function copyEntries(list, date, meal){
   addEntries(list.map((e, i) => ({...e, id: uid(), createdAt: now + i, date, meal: meal ?? e.meal, ...(plan ? {planned: true} : {})})), `${list.length} ${list.length === 1 ? $t("item") : $t("itens")} ${plan ? $t("planejado") : $t("copiado")}${list.length === 1 ? "" : "s"}`);
 }
 function mealMenu(i){
-  const items = dayEntries().filter(e => e.meal === i), y = addDays(curDate, -1), yItems = dayEntries(y).filter(e => e.meal === i);
+  const items = dayEntries().filter(e => e.meal === i), y = addDays(curDate, -1), yItems = dayEntries(y).filter(e => e.meal === i && (!e.planned || y >= today())); // plano vencido não foi comido: não copia
   const fut = curDate > today();
   const acts = [
     {icon: "search", label: fut ? $t("Planejar alimento") : $t("Buscar alimento"), sub: fut ? $t("com ou sem quantidade") : "", fn: () => { pendingMeal = i; searchSheet(); }},
@@ -415,7 +448,7 @@ function mealMenu(i){
   ];
   if (!fut) acts.push({icon: "cal", label: $t("Planejar"), sub: $t("com ou sem quantidade, ainda não comi"), fn: () => { pendingMeal = i; searchSheet({plan: true}); }});
   if (yItems.length) acts.push({icon: "copy", label: `${fut ? $t("Planejar igual a") : $t("Copiar de")} ${relDay(y)}`, sub: `${yItems.length} ${yItems.length === 1 ? $t("item") : $t("itens")} · ${fmt(totals(yItems).kcal, 0)} kcal`, fn: () => copyEntries(yItems, curDate, i)});
-  if (items.length) acts.push({icon: "layers", label: $t("Salvar como combo"), sub: $t("pra adicionar tudo com um toque"), fn: () => saveComboSheet(curDate, i)});
+  if (items.some(e => !e.vague)) acts.push({icon: "layers", label: $t("Salvar como combo"), sub: $t("pra adicionar tudo com um toque"), fn: () => saveComboSheet(curDate, i)});
   if (items.length) acts.push({icon: "trash", label: $t("Limpar refeição"), danger: true, fn: () => removeEntries(items.map(e => e.id), $t`${MEALS[i]} limpo`)});
   actionSheet(MEALS[i], acts, dateLabel(curDate));
 }

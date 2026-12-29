@@ -82,7 +82,7 @@ function catalogSaved(id, p){
 }
 function catalogStart(){ catalogCount = 0; startScanner("catalog"); }
 
-async function refreshFromOFF(id){
+async function refreshFromOFF(id, back = () => portionSheet(id, S.products[id])){
   const p = S.products[id]; if (!p?.code) return;
   toast($t("Atualizando do Open Food Facts…"));
   let r = null; try { r = await offProduct(p.code); } catch { return toast($t("Sem conexão agora. Tente de novo mais tarde.")); }
@@ -91,7 +91,7 @@ async function refreshFromOFF(id){
   S.products[id] = {...p, image: r.image || p.image, nutriscore: r.nutriscore, nova: r.nova,
     ...(edited || !r.hasNutrition ? {} : {per100: r.per100, name: r.name, brand: r.brand, portion: r.portion ?? p.portion, servingLabel: r.servingLabel ?? p.servingLabel})};
   save(); toast(edited ? $t("Atualizado (mantive os valores que você corrigiu)") : $t("Produto atualizado"));
-  if (sheetOpen) portionSheet(id, S.products[id]);
+  if (sheetOpen) back();
 }
 
 /* ---------- formulário de produto ---------- */
@@ -172,12 +172,12 @@ function portionSheet(id, p, opts = {}){
     ${opts.pick ? "" : $t`<label class="f">Refeição${date !== today() ? ` · ${esc(dateLabel(date))}` : ""}</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>`}
     <details class="ntd"><summary>Tabela nutricional completa</summary><table class="nt" id="ntab"></table></details>
-    <div class="row">${opts.back ? $t`<button class="btn sec" id="pBack">Voltar</button>` : $t`<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? $t("Adicionar à receita") : opts.confirm ? $t`${icon("check")} Comi` : opts.entryId ? $t("Salvar") : plan ? $t`${icon("cal")} Planejar` : $t("Adicionar")}</button></div>
+    <div class="row">${opts.back ? $t`<button class="btn sec" id="pBack">Voltar</button>` : $t`<button class="btn sec" data-close>Cancelar</button>`}<button class="btn" id="addE">${opts.pick ? $t("Adicionar à receita") : opts.confirm ? $t`${icon("check")} Comi` : opts.entryId ? $t("Salvar") : plan ? $t`${icon("cal")} Planejar` : opts.tray?.length ? $t`Adicionar ${opts.tray.length + 1}` : $t("Adicionar")}</button></div>
     ${opts.pick || opts.entryId || plan ? "" : $t`<button class="linkish planlink" id="planE">${icon("cal")} Só planejar (ainda não comi)</button>`}
     ${opts.pick ? "" : `<div class="links">${p.recipe ? $t`<button class="linkish" id="editR">${icon("edit")} Editar receita</button>`
       : p.generic ? "" : $t`<button class="linkish" id="editP">${icon("edit")} Corrigir valores</button>`}${p.code && S.products[id] ? $t`<button class="linkish" id="offR">${icon("refresh")} Atualizar do Open Food Facts</button>` : ""}</div>`}`);
   const rawOf = g => cooked ? g / yf : g;
-  const G = S.goals, had = totals(dayEntries(date).filter(e => e.id !== opts.entryId && (plan || !e.planned))); // o que o dia já tem, sem este item
+  const G = goalsFor(date), had = totals(dayEntries(date).filter(e => e.id !== opts.entryId && (plan || !e.planned))); // o que o dia já tem, sem este item
   let tare = null; // pote escolhido: o número digitado é com o pote, o que conta é sem
   const netG = () => Math.max(0, (num($("#gIn").value) || 0) - (tare ? tare.g : 0));
   const upd = () => {
@@ -208,9 +208,11 @@ function portionSheet(id, p, opts = {}){
   if ($("#mealPick")) $("#mealPick").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; meal = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#favP").onclick = () => { const on = toggleFav(id); $("#favP").classList.toggle("on", on); $("#favP").setAttribute("aria-pressed", on); buzz(); toast(on ? $t("Adicionado aos favoritos") : $t("Removido dos favoritos")); };
   if ($("#pBack")) $("#pBack").onclick = opts.back;
-  if ($("#editP")) $("#editP").onclick = () => productForm(p.code || null, p, "", id);
-  if ($("#editR")) $("#editR").onclick = () => editRecipe(id);
-  if ($("#offR")) $("#offR").onclick = () => refreshFromOFF(id);
+  // mexeu no produto no meio de uma edição: volta pra mesma edição, com o que já foi digitado (senão "Salvar" viraria um lançamento novo)
+  const reopen = () => { const o = {...opts, grams: netG() || opts.grams, meal, cooked}; return () => portionSheet(id, getProduct(id) || p, o); };
+  if ($("#editP")) $("#editP").onclick = () => productForm(p.code || null, p, "", id, reopen());
+  if ($("#editR")) $("#editR").onclick = () => editRecipe(id, reopen());
+  if ($("#offR")) $("#offR").onclick = () => refreshFromOFF(id, reopen());
   const commit = planned => {
     const g = Math.round(netG() * 10) / 10; if (!g || g <= 0){ $("#gIn").focus(); return; }
     if (opts.pick) return opts.pick(g);
@@ -222,7 +224,7 @@ function portionSheet(id, p, opts = {}){
       const bh = habitDay(e.date), bs = streaks(loggedDates()).cur, wasPlanned = !!e.planned;
       Object.assign(e, {name: entryName(p), grams: g, unit, meal, n: scaleNuts(p.per100, rawOf(g)), productId: id});
       if (cooked) e.cooked = true; else delete e.cooked;
-      delete e.est;
+      if (p.est) e.est = true; else delete e.est; // produto com valores típicos continua ≈
       if (opts.confirm){ delete e.planned; e.createdAt = Date.now(); }
       save(); buzz(); closeSheet(); renderAll();
       if (opts.confirm){ toast($t("Confirmado · ") + MEALS[meal], {label: $t("Desfazer"), fn: () => replan(e.id)}); if (wasPlanned) habitCheck(e.date, bh, bs); }
@@ -230,7 +232,8 @@ function portionSheet(id, p, opts = {}){
       return;
     }
     const entry = makeEntry(id, p, g, meal, date, {cooked, planned});
-    addEntries([entry], planned ? $t`Planejado · ${MEALS[meal]}` : $t`Adicionado · ${MEALS[meal]}`);
+    const more = opts.tray?.length ? commitTray(opts.tray, meal, date, planned) : []; // os que já estavam escolhidos na busca vão juntos
+    addEntries([...more, entry], (planned ? $t`Planejado · ${MEALS[meal]}` : $t`Adicionado · ${MEALS[meal]}`) + (more.length ? $t` · ${more.length + 1} itens` : ""));
   };
   $("#addE").onclick = () => commit(plan);
   if ($("#planE")) $("#planE").onclick = () => commit(true);
@@ -282,40 +285,74 @@ function entryExtras(e){
 /* ---------- busca por nome ----------
    opts.onPick(id, p) → modo "escolher ingrediente"; opts.back() → voltar */
 let offCache = {};
+/** porção de sempre de cada produto: a última comida (de preferência na mesma refeição) */
+function usualPortions(meal){
+  const m = new Map();
+  for (const e of [...eatenEntries()].sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0))){
+    if (!e.productId || !(e.grams > 0)) continue;
+    const cur = m.get(e.productId), same = e.meal === meal;
+    if (!cur || same || !cur.same) m.set(e.productId, {grams: e.grams, cooked: !!e.cooked, same});
+  }
+  return m;
+}
+/** o que mais se repete nessa refeição nos últimos 60 dias (pelo menos 2 vezes) */
+function mealPicks(meal, max = 6){
+  const from = addDays(today(), -60), c = new Map();
+  for (const e of eatenEntries()) if (e.meal === meal && e.date >= from && e.productId && S.products[e.productId]){
+    const x = c.get(e.productId) || {id: e.productId, days: new Set(), last: ""}; x.days.add(e.date); if (e.date > x.last) x.last = e.date; c.set(e.productId, x); }
+  return [...c.values()].filter(x => x.days.size > 1).sort((a, b) => b.days.size - a.days.size || b.last.localeCompare(a.last)).slice(0, max).map(x => x.id);
+}
 function searchSheet(opts = {}){
   const pick = !!opts.onPick, eat = opts.eat || null;
   if (opts.plan) planMode = true;
   const planning = !pick && !eat && isPlanning(curDate);
   let sMeal = pendingMeal ?? (curDate === today() ? mealByHour() : 1);
+  const tray = pick ? [] : opts.tray || []; // escolhidos no "+": [{id, grams, cooked}], entram todos de uma vez
+  let usual = usualPortions(sMeal);
   const title = pick ? $t("Adicionar ingrediente") : eat ? (opts.more ? $t("Lançar outro alimento") : $t("O que você comeu?")) : planning ? $t`Planejar · ${dateLabel(curDate)}` : $t("Buscar alimento");
   const sub = eat ? $t`Plano: “${esc(eat.name)}”. Lance cada alimento com o peso${opts.more ? "" : $t("; o plano sai quando você lançar o primeiro")}.`
     : planning ? $t("Escolha o alimento pra planejar com quantidade, ou digite e planeje só o nome. Nada conta nas calorias até você tocar em Comi.")
-    : $t("Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.");
-  openSheet($t`<h2>${title}</h2><div class="sub">${sub}</div>
-    ${planning ? `<div class="quick" id="sMeal">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === sMeal ? "on" : ""}">${x}${mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>` : ""}
+    : pick ? $t("Seus produtos, receitas, alimentos genéricos (fruta, arroz, frango…) e o Open Food Facts.") : "";
+  openSheet($t`<h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}
+    ${pick ? "" : `<div class="sday" id="sDay"></div>`}
+    ${!pick ? `<div class="quick" id="sMeal">${MEALS.map((x, i) => `<button data-m="${i}" class="${i === sMeal ? "on" : ""}">${x}${planning && mealTime(i) ? ` · ${mealTime(i)}` : ""}</button>`).join("")}</div>` : ""}
     <form id="sForm" class="sfield">${icon("search")}<input type="search" id="sIn" placeholder="${planning ? $t("ex: arroz e frango, iogurte…") : $t("ex: banana, iogurte Danone, arroz…")}" autocomplete="off" enterkeyhint="search"></form>
     ${planning ? `<button class="btn full hidden" id="sPlanName"></button>` : ""}
     <div class="results" id="sLocal"></div>
     <div id="sOffWrap"></div>
-    <div class="row">${pick ? $t`<button class="btn sec" id="sBack">Voltar à receita</button>` : $t`<button class="btn sec" id="sRecipe">${icon("pot")} Nova receita</button>`}<button class="btn sec" id="sManual">${icon("edit")} Criar manual</button></div>
-    ${pick ? "" : $t`<div class="links"><button class="linkish" id="sMine">${icon("box")} Meus produtos</button><button class="linkish" id="sQuick">${icon("bolt")} Só as calorias</button></div>`}`);
+    <div id="sMore"><div class="row">${pick ? $t`<button class="btn sec" id="sBack">Voltar à receita</button>` : $t`<button class="btn sec" id="sRecipe">${icon("pot")} Nova receita</button>`}<button class="btn sec" id="sManual">${icon("edit")} Criar manual</button></div>
+    ${pick ? "" : $t`<div class="links"><button class="linkish" id="sMine">${icon("box")} Meus produtos</button><button class="linkish" id="sQuick">${icon("bolt")} Só as calorias</button></div>`}</div>
+    ${pick ? "" : `<div class="traybar hidden" id="sTray"></div>`}`);
   const input = $("#sIn"); setTimeout(() => input.focus(), 60);
-  const choose = (id, p) => pick ? opts.onPick(id, p) : portionSheet(id, p);
+  const choose = (id, p) => pick ? opts.onPick(id, p) : portionSheet(id, p, tray.length ? {tray, meal: sMeal, back: () => { pendingMeal = sMeal; searchSheet({...opts, tray}); }} : {});
+  const inTray = id => tray.some(x => x.id === id);
+  const row = p => { const u = !pick && usual.get(p.id); return u ? usualRow(p, u, inTray(p.id)) : resRow(p); };
+  /** o dia até aqui + o que está escolhido, e o botão que lança tudo */
+  const drawTray = () => {
+    if (pick) return;
+    const add = totals(tray.map(x => trayEntry(x, sMeal, curDate))), had = totals(dayEntries(curDate).filter(e => planning || !e.planned)), g = goalsFor(curDate).kcal || 2000, sum = had.kcal + add.kcal, top = Math.max(g, sum, 1);
+    $("#sDay").innerHTML = `<div class="gbar" style="--c:var(--kcal)"><i style="width:${had.kcal / top * 100}%"></i><i class="add" style="left:${had.kcal / top * 100}%;width:${add.kcal / top * 100}%"></i></div><span><b>${fmt(had.kcal, 0)}</b>${tray.length ? ` + ${fmt(add.kcal, 0)}` : ""} <small>/ ${fmt(g, 0)} kcal</small></span>`;
+    $("#sDay").classList.toggle("over", sum > g);
+    $("#sTray").classList.toggle("hidden", !tray.length); $("#sMore").classList.toggle("hidden", !!tray.length);
+    if (tray.length) $("#sTray").innerHTML = `<div>${macroChips(add, {kcal: true})}</div><button class="btn" id="sAddAll">${icon(planning ? "cal" : "check")} ${planning ? $t`Planejar ${tray.length}` : $t`Adicionar ${tray.length}`}</button>`;
+  };
   const local = () => {
     const q = norm(input.value).trim();
     const mine = Object.entries(S.products).map(([id, p]) => ({...p, id})).filter(p => !(pick && p.id === opts.exclude));
     let html;
     if (!q){
       const favs = mine.filter(p => p.fav).sort((a, b) => a.name.localeCompare(b.name));
-      const rec = mine.filter(p => p.lastUsed && !p.fav).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, 8);
-      html = (favs.length ? $t`<div class="sec-title">Favoritos</div>` + favs.map(resRow).join("") : "")
-        + (rec.length ? $t`<div class="sec-title">Recentes</div>` + rec.map(resRow).join("") : "");
+      const picks = pick ? [] : mealPicks(sMeal).map(id => mine.find(p => p.id === id)).filter(p => p && !p.fav), seen = new Set(picks.map(p => p.id));
+      const rec = mine.filter(p => p.lastUsed && !p.fav && !seen.has(p.id)).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, 8);
+      html = (favs.length ? $t`<div class="sec-title">Favoritos</div>` + (pick ? favs.map(resRow).join("") : `<div class="favrow chips">${favs.map(p => favTile(p, usual.get(p.id), inTray(p.id))).join("")}</div>`) : "")
+        + (picks.length ? $t`<div class="sec-title">${MEALS[sMeal]} de sempre</div>` + picks.map(row).join("") : "")
+        + (rec.length ? $t`<div class="sec-title">Recentes</div>` + rec.map(row).join("") : "");
     } else {
       const terms = q.split(/\s+/);
       const match = p => { const h = norm(`${p.name} ${p.pt || ""} ${p.brand || ""}`); return terms.every(t => h.includes(t)); };
       const list = [...mine.filter(match).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (b.lastUsed || 0) - (a.lastUsed || 0)),
         ...GENERICS.filter(g => !S.products[g.id] && match(g))].slice(0, 25);
-      html = list.map(resRow).join("") || $t`<div class="empty">Nada nos seus produtos nem nos genéricos.</div>`;
+      html = list.map(row).join("") || $t`<div class="empty">Nada nos seus produtos nem nos genéricos.</div>`;
     }
     $("#sLocal").innerHTML = html;
     if ($("#sPlanName")){
@@ -338,24 +375,55 @@ function searchSheet(opts = {}){
         : $t`<div class="empty">Nenhum resultado no Open Food Facts.</div>`;
     } catch { if ($("#sOffWrap")) $("#sOffWrap").innerHTML = $t`<div class="warnbox">Não consegui buscar agora (sem conexão ou servidor lento). Tente de novo daqui a pouco.</div>`; }
   };
-  input.oninput = local; local();
+  input.oninput = local; local(); drawTray();
   $("#sForm").onsubmit = e => { e.preventDefault(); input.blur(); remote(); };
   $("#sManual").onclick = () => productForm(null, {name: input.value.trim()}, "", null, pick ? (id, p) => choose(id, p) : null);
   if ($("#sBack")) $("#sBack").onclick = opts.back;
   if ($("#sRecipe")) $("#sRecipe").onclick = () => newRecipe(input.value.trim());
   if ($("#sMine")) $("#sMine").onclick = myProductsSheet;
   if ($("#sQuick")) $("#sQuick").onclick = () => quickSheet({meal: pendingMeal, name: eat?.name});
-  if ($("#sMeal")) $("#sMeal").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; sMeal = pendingMeal = +b.dataset.m; $("#sMeal").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
+  if ($("#sMeal")) $("#sMeal").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; sMeal = pendingMeal = +b.dataset.m; $("#sMeal").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); usual = usualPortions(sMeal); local(); drawTray(); };
   if ($("#sPlanName")) $("#sPlanName").onclick = () => {
     const name = input.value.trim(); if (!name) return input.focus();
     addEntries([makeVague(name, sMeal, curDate)], $t`Planejado · ${MEALS[sMeal]} · ${relDay(curDate)}`);
   };
   $("#sheet").onclick = e => {
+    if (e.target.closest("#sAddAll")){
+      if (!tray.length) return;
+      const list = commitTray(tray, sMeal, curDate, planning);
+      return addEntries(list, `${planning ? $t`Planejado · ${MEALS[sMeal]}` : $t`Adicionado · ${MEALS[sMeal]}`}${list.length > 1 ? $t` · ${list.length} itens` : ""}`);
+    }
+    const a = e.target.closest("[data-add]");
+    if (a){ // "+": escolhe com a porção de sempre; tocar de novo tira
+      const id = a.dataset.add, i = tray.findIndex(x => x.id === id), u = usual.get(id);
+      if (i >= 0) tray.splice(i, 1); else if (u) tray.push({id, grams: u.grams, cooked: u.cooked}); else return;
+      const on = i < 0;
+      $("#sheet").querySelectorAll("[data-add]").forEach(b => { if (b.dataset.add !== id) return; b.classList.toggle("solid", on); b.setAttribute("aria-pressed", on); b.innerHTML = icon(on ? "check" : "plus"); });
+      buzz(8); return drawTray();
+    }
     const r = e.target.closest("[data-rid]"); if (!r) return;
     const id = r.dataset.rid;
     if (id.startsWith("off-")){ const p = offCache[id]; if (!p) return; S.products[p.code] = {...(S.products[p.code] || {}), ...p}; save(); return choose(p.code, S.products[p.code]); }
     const p = getProduct(id); if (p) choose(id, p);
   };
+}
+const trayEntry = (x, meal, date, planned = false) => makeEntry(x.id, getProduct(x.id), x.grams, meal, date, {cooked: x.cooked, planned});
+/** transforma os escolhidos em lançamentos e guarda a porção como a última usada */
+function commitTray(tray, meal, date, planned){
+  return tray.filter(x => getProduct(x.id)).map(x => {
+    const e = trayEntry(x, meal, date, planned), p = S.products[x.id] = {...getProduct(x.id), lastGrams: x.grams, lastUsed: Date.now(), lastCooked: true};
+    if (!x.cooked) delete p.lastCooked; // a última vez foi cru
+    delete p.id; return e;
+  });
+}
+const plusBtn = (p, on) => `<button class="round sm addq${on ? " solid" : ""}" data-add="${esc(p.id)}" aria-pressed="${on}" aria-label="${$t("Escolher")} ${esc(p.name)}">${icon(on ? "check" : "plus")}</button>`;
+const usualTxt = (p, u) => `${fmt(u.grams, 0)} ${esc(p.unit || "g")}${u.cooked ? $t(" cozido") : ""}`;
+/** linha com a porção de sempre (e não por 100 g) e o "+" */
+function usualRow(p, u, on){
+  return `<div class="res" data-rid="${esc(p.id)}">${thumb(p)}<div class="nm"><div>${p.fav ? `<span class="fav-dot">${icon("star")}</span>` : ""}${esc(p.name)}</div>${macroChips(trayEntry({id: p.id, ...u}).n, {kcal: true})}<small>${usualTxt(p, u)}${p.brand ? ` · ${esc(p.brand)}` : ""}</small></div>${plusBtn(p, on)}</div>`;
+}
+function favTile(p, u, on){
+  return `<div class="favt" data-rid="${esc(p.id)}"><div class="favi">${thumb(p)}${u ? plusBtn(p, on) : ""}</div><span>${esc(p.name)}</span>${u ? `<small>${usualTxt(p, u)}</small>` : ""}</div>`;
 }
 function resRow(p){
   const tag = p.recipe ? $t`<span class="tag">receita</span>` : p.generic ? $t`<span class="tag">genérico</span>` : "";
@@ -371,6 +439,7 @@ function myProductsSheet(){
     <div id="mpList" class="results"></div>
     ${S.combos.length ? $t`<div class="sec-title">Combos</div><div class="results">${S.combos.map(c => $t`<div class="res" data-cid="${esc(c.id)}"><div class="thumb">${icon("layers")}</div><div class="nm"><div>${esc(c.name)}</div><small>${c.items.length} itens</small>${macroChips(totals(c.items), {kcal: true})}</div><button class="round sm" data-delc="${esc(c.id)}" aria-label="Apagar combo">${icon("trash")}</button></div>`).join("")}</div>` : ""}
     <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="mpRecipe">${icon("pot")} Nova receita</button></div>`);
+  backHead();
   const list = () => {
     const q = norm($("#mpIn").value).trim();
     const items = Object.entries(S.products).map(([id, p]) => ({...p, id})).filter(p => !p.generic || p.fav)
@@ -454,6 +523,7 @@ function recipeSheet(){
     <div class="warnbox hidden" id="rWarn">Dê um nome e adicione pelo menos um ingrediente.</div>
     <div class="row"><button class="btn sec" id="rCancel">Cancelar</button><button class="btn" id="rSave">Salvar receita</button></div>
     ${d.id ? $t`<div class="links"><button class="linkish warn-t" id="rDel">${icon("trash")} Apagar receita</button></div>` : ""}`);
+  backHead();
   const sync = () => {
     d.name = $("#rName").value; d.totalExpr = $("#rTotal").value; d.totalGrams = sumExpr(d.totalExpr); d.servings = num($("#rServ").value) || 1;
     $$("[data-ig]").forEach(x => { const g = num(x.value); if (g > 0) d.items[+x.dataset.ig].grams = g; });
@@ -534,6 +604,7 @@ function potsSheet(){
     <div class="grid2"><div><label class="f">Nome</label><input type="text" id="potN" placeholder="ex: Pyrex grande"></div>
       <div><label class="f">Peso vazio (g)</label><input type="number" inputmode="decimal" id="potG" placeholder="ex: 320"></div></div>
     <div class="row"><button class="btn sec" data-close>Fechar</button><button class="btn" id="potAdd">${icon("plus")} Adicionar pote</button></div>`);
+  backHead();
   const put = arr => { S.settings.pots = arr; save(); };
   $("#potList").oninput = e => { const id = e.target.dataset.potg; if (!id) return; const g = num(e.target.value); if (g > 0) put(pots().map(t => t.id === id ? {...t, g} : t)); };
   $("#potList").onclick = e => { const id = e.target.closest("[data-potx]")?.dataset.potx; if (!id) return;
@@ -547,10 +618,10 @@ function potsSheet(){
    COMBOS — um conjunto de itens que você come junto
    ========================================================= */
 function saveComboSheet(date, meal){
-  const items = S.entries.filter(e => e.date === date && e.meal === meal); if (!items.length) return;
+  const items = S.entries.filter(e => e.date === date && e.meal === meal && !e.vague); if (!items.length) return;
   openSheet($t`<h2>Salvar como combo</h2><div class="sub">${items.length} itens · ${fmt(totals(items).kcal, 0)} kcal. Depois é só um toque pra adicionar tudo de novo.</div>
     <label class="f">Nome do combo</label><input type="text" id="cName" value="${esc($t`Meu ${MEALS[meal].toLowerCase()}`)}">
-    <div class="card flat">${items.map(e => `<div class="ing"><div class="nm"><div>${esc(e.name)}</div><small>${fmt(e.grams, 0)} ${esc(e.unit || "g")} · ${fmt(e.n?.kcal, 0)} kcal</small></div></div>`).join("")}</div>
+    <div class="card flat">${items.map(e => `<div class="ing"><div class="nm"><div>${esc(e.name)}</div><small>${e.grams ? `${fmt(e.grams, 0)} ${esc(e.unit || "g")} · ` : ""}${fmt(e.n?.kcal, 0)} kcal</small></div></div>`).join("")}</div>
     <div class="row"><button class="btn sec" data-close>Cancelar</button><button class="btn" id="cSave">${icon("layers")} Salvar combo</button></div>`);
   setTimeout(() => { const i = $("#cName"); i?.focus(); i?.select(); }, 60);
   $("#cSave").onclick = () => {
@@ -566,7 +637,7 @@ function comboSheet(cid){
   const nutsFor = (it, g) => { const p = it.productId ? getProduct(it.productId) : null; if (p) return scaleNuts(p.per100, g); const f = g / (it.grams || 1); return Object.fromEntries(NUTS.map(n => [n.k, it.n?.[n.k] == null ? null : it.n[n.k] * f])); };
   openSheet($t`<h2>${esc(c.name)}</h2><div class="sub">Desmarque o que não comeu hoje ou ajuste as quantidades.</div>
     <div class="card flat" id="cbItems">${c.items.map((it, i) => `<label class="ing chk"><input type="checkbox" data-ck="${i}" checked><div class="nm"><div>${esc(it.name)}</div><small data-kc="${i}"></small></div>
-      <input type="number" inputmode="decimal" class="mini" data-cg="${i}" value="${it.grams}"><span class="u">${esc(it.unit || "g")}</span></label>`).join("")}</div>
+      <input type="number" inputmode="decimal" class="mini" data-cg="${i}" value="${it.grams || 1}"><span class="u">${it.grams ? esc(it.unit || "g") : "×"}</span></label>`).join("")}</div>
     <div class="combosum" id="cbSum"></div>
     <label class="f">Refeição</label>
     <div class="quick" id="mealPick">${MEALS.map((m, i) => `<button data-m="${i}" class="${i === meal ? "on" : ""}">${m}</button>`).join("")}</div>
@@ -582,7 +653,7 @@ function comboSheet(cid){
   upd(); $("#cbItems").oninput = upd; $("#cbItems").onchange = upd;
   $("#mealPick").onclick = e => { const b = e.target.closest("[data-m]"); if (!b) return; meal = +b.dataset.m; $("#mealPick").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); };
   $("#cbAdd").onclick = () => {
-    const list = sel().filter(s => s.on && s.g > 0).map(s => ({id: uid(), createdAt: Date.now(), date: curDate, name: s.it.name, grams: s.g, unit: s.it.unit || "g", meal, n: nutsFor(s.it, s.g), productId: s.it.productId || undefined, ...(plan ? {planned: true} : {})}));
+    const list = sel().filter(s => s.on && s.g > 0).map(s => ({id: uid(), createdAt: Date.now(), date: curDate, name: s.it.name, ...(s.it.grams ? {grams: s.g, unit: s.it.unit || "g"} : {grams: null, unit: "", quick: true}), meal, n: nutsFor(s.it, s.g), productId: s.it.productId || undefined, ...(plan ? {planned: true} : {})}));
     if (!list.length) return;
     for (const e of list) if (e.productId && S.products[e.productId]) S.products[e.productId].lastUsed = Date.now();
     addEntries(list, `${c.name} · ${MEALS[meal]}`);

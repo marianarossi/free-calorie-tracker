@@ -248,6 +248,7 @@ function syncStatusHTML(){
 function syncSheet(){
   const c = syncCfg() || {path: "data.json"};
   openSheet($t`<h2>Sincronizar com o GitHub</h2>
+    <div class="sub">É opcional. Sem isso o app funciona igual, com os dados só neste aparelho.</div>
     <div class="sub">Guarda seus dados num arquivo de um repositório <b>privado</b> seu. Assim o app no celular e no computador mostram a mesma coisa, e o Claude consegue lançar refeições por você editando esse arquivo.</div>
     <details class="howto"><summary>Como configurar (5 min, uma vez só)</summary><ol>
       <li>Crie um repositório <b>privado</b> no GitHub, ex: <code>meu-dia-dados</code> (<a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a>).</li>
@@ -260,6 +261,7 @@ function syncSheet(){
     <div class="sub" id="syncStatus" style="margin-top:12px">${syncStatusHTML()}</div>
     <div class="row"><button class="btn sec" ${syncReady() ? 'id="syOff"' : "data-close"}>${syncReady() ? $t("Desconectar") : $t("Cancelar")}</button><button class="btn" id="syGo">${icon("refresh")} ${syncReady() ? $t("Sincronizar agora") : $t("Conectar")}</button></div>
     <div class="note">O token fica salvo só neste aparelho. Seus dados continuam também aqui, então dá pra usar offline.</div>`);
+  backHead();
   $("#syGo").onclick = async () => {
     const v = id => $(id).value.trim();
     const owner = v("#syOwner").replace(/^https?:\/\/github\.com\//, "").replace(/\/.*$/, ""), repo = v("#syRepo").replace(/\.git$/, ""), path = v("#syPath").replace(/^\/+/, "") || "data.json", token = v("#syToken");

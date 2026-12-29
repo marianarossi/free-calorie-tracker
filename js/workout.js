@@ -5,7 +5,7 @@
      S.routines  {id: {name, days: [{id, name, items: [{ex, sets, reps: [mín, máx]}]}], next?: {day, at}, createdAt, updatedAt}}
      S.workouts  {id: {id, date, createdAt, updatedAt, name, routineId?, dayId?, done?, finishedAt?,
                        items: [{id, ex, name, muscle, mode, uni?, t?, target?: {sets, reps}, from?,
-                                sets: [{kg, reps, done?, warmup?, at?}]}],
+                                tech?, sets: [{kg, reps, done?, warmup?, at?, half?, fail?, help?, part?, drops?: [{kg, reps, done?}]}]}],
                        cardio: [{id, type, min, kcal?, kcalTotal?, kcalEst?, hr?, effort?, dist?, distEst?, pool?, openWater?, speed?, incline?, note?}]}}
                  cardio: kcal = ativas do relógio, kcalTotal = totais do relógio, kcalEst = estimada sem relógio (Claude);
                  hr = FC média; effort = esforço 1–10 do relógio; dist em metros (distEst = chute); natação: pool (m) e openWater;
@@ -13,6 +13,10 @@
                  séries com done = feitas; as outras são o que o app sugeriu e ainda não foi feito
      S.exercises {id: {name, muscle, mode, uni?, t?}} exercícios próprios ("my-…");
                  pros da biblioteca, só {note} (ex.: "banco na posição 4")
+   Técnicas de uma série: reps = só as completas e sozinha; half = conseguiu mais meia; fail = foi até a falha; help = reps com ajuda;
+     part = parciais; drops = sem descanso, com menos peso. Tudo é UMA série; recorde e gráfico usam reps (+ meia), nunca ajuda, parciais ou drops.
+   No plano, cada exercício pode ter tech: {drops?: 1–4, part?: true, help?: true, on?: "all" (padrão: só na última série), fail?: "last" | "all"}.
+     O meudia.mjs (meu-dia-dados) grava o mesmo formato: mudou aqui, mude lá.
    Biblioteca e planos prontos: exercises.js. Treino NÃO soma calorias no dia.
    ========================================================= */
 const EX_LIB = (window.EXERCISES || []).map(([id, name, muscle, fam, mode, o = {}]) =>
@@ -78,15 +82,82 @@ const workSets = it => doneSets(it).filter(s => !s.warmup);
 /** conta como treino feito: tem séries, cardio, ou foi marcado "feito" sem séries (quick) */
 const wHasData = w => !!w.quick || w.items.some(it => doneSets(it).length) || !!(w.cardio || []).length;
 const wSetCount = w => w.items.reduce((n, it) => n + workSets(it).length, 0);
-const e1rm = s => +s.kg > 0 && +s.reps > 0 ? s.kg * (1 + s.reps / 30) : 0; // Epley
+const repsOf = s => (+s.reps || 0) + (s.half ? .5 : 0); // completas e sozinha, com a meia
+const e1rm = s => +s.kg > 0 && +s.reps > 0 ? s.kg * (1 + repsOf(s) / 30) : 0; // Epley
 /** número que mede a série pra recorde e gráfico: 1RM estimado; nível/tempo/reps quando não há kg */
-const metric = (it, s) => it.t || (it.mode === "corpo" && !(+s.kg > 0)) ? +s.reps || 0 : it.mode === "placa" ? +s.kg || 0 : e1rm(s);
+const metric = (it, s) => it.t || (it.mode === "corpo" && !(+s.kg > 0)) ? repsOf(s) : it.mode === "placa" ? +s.kg || 0 : e1rm(s);
 const metricName = it => it.t ? $t("segundos") : it.mode === "corpo" ? $t("repetições") : it.mode === "placa" ? $t("nível") : $t("força (1RM estimado)");
 const inVal = v => v == null || v === "" ? "" : EN ? String(v) : String(v).replace(".", ",");
 function setTxt(s, it){
-  if (it.t) return `${+s.kg > 0 ? fmt(+s.kg, 2) + " kg · " : ""}${s.reps ?? "?"} s`;
-  if (it.mode === "corpo" && !(+s.kg > 0)) return `${s.reps ?? "?"} reps`;
-  return `${fmt(+s.kg, 2)}×${s.reps ?? "?"}`;
+  const n = `${s.reps ?? "?"}${s.half ? "½" : ""}`;
+  if (it.t) return `${+s.kg > 0 ? fmt(+s.kg, 2) + " kg · " : ""}${n} s`;
+  if (it.mode === "corpo" && !(+s.kg > 0)) return `${n} reps`;
+  return `${fmt(+s.kg, 2)}×${n}`;
+}
+/** a série com tudo: "20×8½ falha +3 ajuda +5 parciais → 16×6" */
+const doneDrops = s => (s.drops || []).filter(d => d.done);
+const techBits = s => [s.fail ? $t("falha") : "", +s.help > 0 ? $t`+${s.help} ajuda` : "", +s.part > 0 ? $t`+${s.part} parciais` : ""].filter(Boolean).join(" ");
+const setFull = (s, it) => [setTxt(s, it), techBits(s)].filter(Boolean).join(" ") + doneDrops(s).map(d => " → " + setTxt(d, it)).join("");
+
+/* ---------- técnicas do plano ---------- */
+/** só os campos que valem; sem nada marcado = null */
+function cleanTech(t){
+  if (!t || typeof t !== "object") return null;
+  const o = {}, n = Math.round(+t.drops || 0);
+  if (n > 0) o.drops = Math.min(4, n);
+  if (t.part) o.part = true; if (t.help) o.help = true;
+  if (t.on === "all" && (o.drops || o.part || o.help)) o.on = "all";
+  if (t.fail === "all" || t.fail === "last") o.fail = t.fail;
+  return Object.keys(o).length ? o : null;
+}
+function techTxt(t){
+  t = cleanTech(t); if (!t) return "";
+  const x = [t.drops ? `${t.drops} ${t.drops === 1 ? "drop" : "drops"}` : "", t.help ? $t("ajuda") : "", t.part ? $t("parciais") : ""].filter(Boolean);
+  return [x.length ? `${x.join(" + ")} ${t.on === "all" ? $t("em todas") : $t("na última")}` : "", t.fail ? (t.fail === "all" ? $t("todas até a falha") : $t("última até a falha")) : ""].filter(Boolean).join(" · ");
+}
+/** a técnica k ("drops", "part", "help", "fail") vale pra série i? */
+function techOn(it, i, k){
+  const t = cleanTech(it.tech); if (!t || !t[k] || it.t || it.sets[i]?.warmup) return false;
+  return (k === "fail" ? t.fail : t.on) === "all" || i === it.sets.length - 1;
+}
+/** uns 20% a menos, num peso que existe: 5 → 4 → 3 */
+function dropKg(kg, mode){
+  kg = +kg; if (!(kg > 0)) return null;
+  const st = mode === "placa" ? 1 : kg <= 12 ? 1 : mode === "halter" ? 2 : 2.5;
+  return Math.max(.5, Math.min(Math.round(kg * .8 / st) * st, Math.round((kg - st) * 100) / 100));
+}
+/** peso dos drops que ainda não foram feitos, a partir da série */
+function fillDrops(it, s){ let kg = s.kg; for (const d of s.drops || []){ if (!d.done) d.kg = dropKg(kg, it.mode); kg = d.kg; } }
+/** a série de trabalho igual a esta na última vez */
+function prevSet(it, s, last){ const i = it.sets.filter(x => !x.warmup).indexOf(s); return i < 0 || !last || last.it.mode !== it.mode ? null : last.sets[i] || null; }
+/** deixa prontos os drops que o plano pede, com os pesos da última vez se a carga for a mesma */
+function planDrops(it, last){
+  const n = cleanTech(it.tech)?.drops || 0;
+  it.sets.forEach((s, i) => {
+    if (s.done) return;
+    if (!techOn(it, i, "drops")){ delete s.drops; return; }
+    const p = prevSet(it, s, last), old = p && +p.kg === +s.kg ? doneDrops(p) : [];
+    s.drops = Array.from({length: n}, (_, j) => ({kg: null, reps: old[j]?.reps ?? null}));
+    fillDrops(it, s); s.drops.forEach((d, j) => { if (old[j]) d.kg = old[j].kg; });
+  });
+}
+/** comparação com a mesma série da última vez: {t: "+1½ rep", up} */
+function vsLast(it, s, last){
+  const p = prevSet(it, s, last); if (!p || it.t) return null;
+  const dk = Math.round(((+s.kg || 0) - (+p.kg || 0)) * 100) / 100, dr = repsOf(s) - repsOf(p);
+  const sg = v => v > 0 ? "+" : "−", half = v => { const a = Math.abs(v), n = Math.floor(a); return `${n || a === 0 ? n : ""}${a % 1 ? "½" : ""}`; };
+  const bits = [dk ? `${sg(dk)}${fmt(Math.abs(dk), 2)}${it.mode === "placa" ? "" : " kg"}` : "", dr ? `${sg(dr)}${half(dr)} ${Math.abs(dr) > 1 ? "reps" : "rep"}` : ""].filter(Boolean);
+  return {t: bits.length ? $t`${bits.join(", ")} que da última vez` : $t("igual à última vez"), up: metric(it, s) > metric(it, p) + 1e-9};
+}
+/** cada exercício do treino contra a última vez que foi feito, pela melhor série */
+function wCompare(w){
+  const r = {up: 0, same: 0, down: 0};
+  for (const it of w.items){
+    const last = lastOf(it.ex, w.id, w.date), ws = workSets(it); if (!last || !ws.length || last.it.mode !== it.mode) continue;
+    const top = (x, l) => Math.max(...l.map(s => metric(x, s))), d = top(it, ws) - top(last.it, last.sets);
+    r[d > 1e-9 ? "up" : d < -1e-9 ? "down" : "same"]++;
+  }
+  return r.up + r.same + r.down ? r : null;
 }
 /** a última vez que fez o exercício antes deste treino: {w, it, sets} (só séries válidas) */
 function lastOf(ex, skipId, until = "9999-12-31"){
@@ -167,6 +238,7 @@ const daySets = d => d.items.reduce((n, x) => n + (+x.sets || 0), 0);
 /* ---------- treino aberto ---------- */
 let viewId = null, trainHome = false, restOn = null, reorderOn = false;
 const openItems = new Set(), closedItems = new Set();
+let techSet = null; // a série que mostra os botões de técnica: {it: id, i}
 const openWorkout = () => workoutsSorted().filter(w => w.date === today() && !w.done).pop() || null;
 function shownWorkout(){
   if (viewId && !S.workouts[viewId]) viewId = null;
@@ -176,7 +248,10 @@ function shownWorkout(){
 function trainEnter(){ trainDay = null; trainHome = false; if (viewId && S.workouts[viewId]?.done) viewId = null; }
 /** tira as séries que não foram feitas e os exercícios sem nenhuma */
 function cleanWorkout(w){
-  for (const it of w.items) it.sets = doneSets(it);
+  for (const it of w.items){
+    it.sets = doneSets(it);
+    for (const s of it.sets) if (s.drops){ s.drops = doneDrops(s); if (!s.drops.length) delete s.drops; }
+  }
   w.items = w.items.filter(it => it.sets.length);
 }
 /** treinos de dias anteriores que ficaram abertos: fecha (sem as séries não feitas) */
@@ -191,6 +266,23 @@ function finalizeStale(){
     const last = Math.max(0, ...w.items.flatMap(it => doneSets(it).map(s => +s.at || 0)));
     cleanWorkout(w); w.done = true; w.finishedAt = last || w.updatedAt || Date.now();
     changed = true;
+  }
+  if (changed) save();
+}
+/** ela começou o treino no app e o Claude criou o mesmo dia do plano antes de um ver o outro: vira um treino só.
+    Fica o dela; as séries do Claude entram no exercício certo, no lugar das que faltavam. */
+function joinTwins(){
+  const all = Object.values(S.workouts).filter(w => w.dayId && !w.quick && w.items.length); let changed = false;
+  for (const c of all.filter(w => w.by === "claude" && !w.done)){
+    const mine = all.find(w => w !== c && w.by !== "claude" && !w.done && w.date === c.date && w.dayId === c.dayId && w.routineId === c.routineId);
+    if (!mine) continue;
+    for (const it of c.items){
+      const ds = doneSets(it); if (!ds.length) continue;
+      const to = mine.items.find(x => x.ex === it.ex);
+      if (to) to.sets = mergeSets([], to.sets, ds, "local"); else mine.items.push({...it, sets: ds});
+    }
+    mine.cardio = [...(mine.cardio || []), ...(c.cardio || [])]; mine.updatedAt = Math.max(+mine.updatedAt || 0, +c.updatedAt || 0);
+    delete S.workouts[c.id]; if (viewId === c.id) viewId = mine.id; changed = true;
   }
   if (changed) save();
 }
@@ -222,6 +314,7 @@ function makeItem(ex, target, w){
   if (x.uni) it.uni = true;
   if (x.t) it.t = true;
   if (target) it.target = {sets: +target.sets, reps: [...target.reps]};
+  const tech = cleanTech(target?.tech); if (tech && !it.t){ it.tech = tech; planDrops(it, last); }
   return it;
 }
 function startWorkout(day, r, date = today()){
@@ -456,7 +549,7 @@ function itemHTML(w, it){
   const x = exInfo(it.ex), last = lastOf(it.ex, w.id, w.date), ds = doneSets(it);
   const allDone = it.sets.length > 0 && ds.length === it.sets.length;
   const open = allDone ? openItems.has(it.id) : !closedItems.has(it.id);
-  const sum = workSets(it).map(s => setTxt(s, it)).join(" · ");
+  const sum = workSets(it).map(s => setFull(s, it)).join(" · ");
   if (!open) return `<div class="wx closed${allDone ? " ok" : ""}" data-it="${it.id}"><button class="wxc" data-a="toggle"><i>${icon(allDone ? "check" : "down")}</i><span><b>${esc(exName(it))}</b><small>${esc(sum || $t`${it.sets.length} séries pra fazer`)}</small></span></button></div>`;
   const reps = it.target ? `${it.target.reps[0]}–${it.target.reps[1]}` : "";
   const tgt = it.target ? `${it.target.sets} × ${reps}${it.t ? " s" : ""}${it.uni ? $t(" por lado") : ""}` : it.uni ? $t("reps por lado") : "";
@@ -466,11 +559,12 @@ function itemHTML(w, it){
   return $t`<div class="wx${allDone ? " ok" : ""}" data-it="${it.id}">
     <div class="wxh"><button class="wxt" data-a="${allDone ? "toggle" : "hist"}"><small>${esc(muscleLabel(it.muscle))}${tgt ? " · " + esc(tgt) : ""}</small><b>${esc(exName(it))}</b></button>
       <button class="round sm" data-a="swap" aria-label="Trocar exercício">${icon("refresh")}</button><button class="round sm ghost" data-a="more" aria-label="Opções do exercício">${icon("more")}</button></div>
-    <div class="wxl">${last ? $t`última, ${esc(relDay(last.w.date))}: <b>${esc(last.sets.map(s => setTxt(s, last.it)).join(" · "))}</b>${last.it.mode !== it.mode ? ` (${esc(MODES[last.it.mode]?.[1] || "")})` : ""}` : $t("primeira vez: anote o peso e as repetições")}</div>
+    <div class="wxl">${last ? $t`última, ${esc(relDay(last.w.date))}: <b>${esc(last.sets.map(s => setFull(s, last.it)).join(" · "))}</b>${last.it.mode !== it.mode ? ` (${esc(MODES[last.it.mode]?.[1] || "")})` : ""}` : $t("primeira vez: anote o peso e as repetições")}</div>
+    ${cleanTech(it.tech) ? `<div class="wxl techl">${icon("flame")}${esc(techTxt(it.tech))}</div>` : ""}
     ${x?.note ? `<div class="wxn">${icon("note")}${esc(x.note)}</div>` : ""}${x?.aviso ? `<div class="wxn warn">${esc(x.aviso)}</div>` : ""}
     ${hint && pend.some(s => (+s.kg || 0) < hint.kg) ? $t`<div class="uphint">${icon("up")}<span>Da última vez você bateu ${it.target.reps[1]} em todas: hora de subir pra <b>${fmt(hint.kg, 2)} ${MODES[it.mode][1]}</b>.</span><button class="btn sm" data-a="bump">Subir</button></div>` : ""}
-    <div class="sets">${it.sets.map((s, i) => rowHTML(it, s, i)).join("")}</div>
-    <div class="wxa"><button class="linkish" data-a="addset">${icon("plus")} Série</button>${pend.length ? `<button class="btn sm alld" data-a="all">${icon("check")} ${same ? $t("Igual à última") : pend.length === it.sets.length ? $t("Todas feitas") : $t("Resto feito")}</button>` : ""}</div>
+    <div class="sets">${it.sets.map((s, i) => rowHTML(it, s, i) + techHTML(it, s, i, last)).join("")}</div>
+    <div class="wxa"><button class="linkish" data-a="addset">${icon("plus")} Série</button>${pend.length ? `<button class="btn sm alld" data-a="all">${icon("check")} ${same ? $t("Igual à última") : pend.length === it.sets.length ? $t("Todas feitas") : $t("Resto feito")}</button>` : allDone ? $t`<button class="btn sm sec" data-a="toggle">${icon("up")} Fechar</button>` : ""}</div>
   </div>`;
 }
 function rowHTML(it, s, i){
@@ -482,6 +576,23 @@ function rowHTML(it, s, i){
     <div class="rp"><button data-a="r-" aria-label="Uma repetição a menos">${icon("minus")}</button><input data-f="reps" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${inVal(s.reps)}" placeholder="${ph}" aria-label="${it.t ? $t("Segundos") : $t("Repetições")}"><button data-a="r+" aria-label="Uma repetição a mais">${icon("plus")}</button></div>
     <button class="ck" data-a="check" aria-pressed="${!!s.done}" aria-label="${s.done ? $t("Feita (toque pra desfazer)") : $t("Marcar série como feita")}">${icon("check")}</button>
   </div>`;
+}
+/** embaixo da série: os drops, o resumo das técnicas e, na última que ela marcou, os botões */
+function techHTML(it, s, i, last){
+  if (it.t || s.warmup) return "";
+  const on = s.done && techSet?.it === it.id && techSet.i === i, bits = techBits(s), v = s.done ? vsLast(it, s, last) : null;
+  const drops = (s.drops || []).map((d, j) => $t`<div class="srow drop${d.done ? " done" : ""}" data-s="${i}" data-d="${j}">
+    <button class="sn" data-a="dropdel" aria-label="Tirar o drop ${j + 1}">${icon("x")}</button>
+    <label class="kg"><input data-f="kg" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${inVal(d.kg)}" placeholder="${it.mode === "corpo" ? "0" : "–"}" aria-label="Peso do drop ${j + 1}"><span>drop ${j + 1}</span></label>
+    <div class="rp"><button data-a="r-" aria-label="Uma repetição a menos">${icon("minus")}</button><input data-f="reps" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${inVal(d.reps)}" placeholder="reps" aria-label="Repetições do drop ${j + 1}"><button data-a="r+" aria-label="Uma repetição a mais">${icon("plus")}</button></div>
+    <button class="ck" data-a="check" aria-pressed="${!!d.done}" aria-label="${d.done ? $t("Feito (toque pra desfazer)") : $t("Marcar drop como feito")}">${icon("check")}</button></div>`).join("");
+  if (!s.done) return drops;
+  const cmp = v ? `<span class="vs${v.up ? " up" : ""}">${esc(v.t)}</span>` : "";
+  if (!on) return drops + (bits || cmp ? `<button class="tsum" data-a="techopen" data-s="${i}">${bits ? `<b>${esc(bits)}</b>` : ""}${cmp}</button>` : "");
+  const tog = (k, l) => `<button class="tchip${s[k] ? " on" : ""}" data-a="tech" data-k="${k}" aria-pressed="${!!s[k]}">${l}</button>`;
+  const cnt = (k, l) => +s[k] > 0 ? $t`<span class="tchip on cnt"><button data-a="techn" data-k="${k}" data-n="-1" aria-label="Menos um">${icon("minus")}</button><b>${s[k]}</b> ${l}<button data-a="techn" data-k="${k}" data-n="1" aria-label="Mais um">${icon("plus")}</button></span>`
+    : `<button class="tchip${techOn(it, i, k) ? " hintt" : ""}" data-a="techn" data-k="${k}" data-n="0">+ ${l}</button>`;
+  return $t`${drops}<div class="techb" data-s="${i}">${cmp}<div class="tchips">${tog("half", $t("+ ½ rep"))}${tog("fail", $t("Falha"))}${cnt("help", $t("com ajuda"))}${cnt("part", $t("parciais"))}${(s.drops || []).length < 4 ? `<button class="tchip" data-a="dropadd">+ Drop</button>` : ""}</div></div>`;
 }
 /** progressão dupla: bateu o topo da faixa em todas as séries da última vez → sobe a carga */
 function progressHint(it, last){
@@ -522,30 +633,36 @@ $("#trainBody").addEventListener("click", e => {
   if (a === "swap") return swapItem(w.id, it.id);
   if (a === "more") return itemMenu(w.id, it.id);
   if (a === "setmenu") return setMenu(w.id, it.id, si);
+  const di = b.closest("[data-d]") ? +b.closest("[data-d]").dataset.d : -1;
+  if (di >= 0) return dropAction(w, it, si, di, a);
+  if (a === "techopen"){ techSet = {it: it.id, i: si}; return renderLogger(w); }
+  if (a === "tech" || a === "techn" || a === "dropadd") return techAction(w, it, si, a, b.dataset);
   if (a === "r-" || a === "r+"){
     const s = it.sets[si], v = Math.max(0, (+s.reps || (a === "r+" ? 0 : (it.target?.reps[1] || 1))) + (a === "r+" ? 1 : -1));
     s.reps = v; saveW(w); buzz(6); return renderLogger(w);
   }
   if (a === "check"){
     const s = it.sets[si];
-    if (s.done){ delete s.done; delete s.at; saveW(w); return renderLogger(w); }
+    if (s.done){ delete s.done; delete s.at; if (techSet?.it === it.id && techSet.i === si) techSet = null; saveW(w); return renderLogger(w); }
     if (!setOk(it, s)) return focusMissing(it.id, si, s, it);
     const best = s.warmup ? 0 : Math.max(bestBefore(it.ex, it.mode, w.id), ...workSets(it).map(x => metric(it, x)));
-    s.done = true; s.at = Date.now();
+    s.done = true; s.at = Date.now(); if (techOn(it, si, "fail")) s.fail = true;
     markHabit(w); saveW(w); buzz(12);
     const allDone = doneSets(it).length === it.sets.length;
-    if (allDone) openItems.delete(it.id);
+    if (techSet && techSet.it !== it.id) openItems.delete(techSet.it); // foi pro próximo: o anterior fecha
+    techSet = {it: it.id, i: si};
+    if (allDone) it.t ? openItems.delete(it.id) : openItems.add(it.id); // fica aberto: é na última série que entram drop, ajuda e parciais
     renderLogger(w);
     if (!s.warmup && best > 0 && metric(it, s) > best + 1e-9){ celebrate(); toast($t`Recorde em ${exName(it)}: ${setTxt(s, it)} 🏆`); }
-    if (!w.done && S.settings.restTimer !== false && !(allDone && w.items.every(x => doneSets(x).length === x.sets.length))) startRest(exInfo(it.ex)?.c ? REST_C : REST_I);
+    restAfter(w, it, s);
     return;
   }
   if (a === "all"){
     const bad = it.sets.findIndex(s => !s.done && !setOk(it, s));
     if (bad >= 0) return focusMissing(it.id, bad, it.sets[bad], it);
     const best = Math.max(bestBefore(it.ex, it.mode, w.id), ...workSets(it).map(x => metric(it, x)));
-    const now = Date.now(); it.sets.forEach((s, i) => { if (!s.done){ s.done = true; s.at = now + i; } });
-    openItems.delete(it.id);
+    const now = Date.now(); it.sets.forEach((s, i) => { if (!s.done){ s.done = true; s.at = now + i; if (techOn(it, i, "fail")) s.fail = true; for (const d of s.drops || []) if (setOk(it, d)) d.done = true; } });
+    openItems.delete(it.id); techSet = null;
     markHabit(w); saveW(w); buzz([12, 40, 12]); renderLogger(w);
     const pr = best > 0 ? workSets(it).filter(s => metric(it, s) > best + 1e-9).sort((x, y) => metric(it, y) - metric(it, x))[0] : null;
     if (pr){ celebrate(); toast($t`Recorde em ${exName(it)}: ${setTxt(pr, it)} 🏆`); }
@@ -565,17 +682,58 @@ $("#trainBody").addEventListener("click", e => {
     saveW(w); buzz(); renderLogger(w); toast($t`Carga nova: ${fmt(h.kg, 2)} ${MODES[it.mode][1]}. Se não passar da reps mínima, volte.`);
   }
 });
+/** o descanso começa quando a série acaba de verdade: com drop por fazer, espera */
+function restAfter(w, it, s){
+  if (w.done || S.settings.restTimer === false) return;
+  if (s?.drops?.some(d => !d.done)) return stopRest();
+  if (w.items.every(x => doneSets(x).length === x.sets.length)) return stopRest();
+  startRest(exInfo(it.ex)?.c ? REST_C : REST_I, w.id);
+}
+function techAction(w, it, i, a, ds){
+  const s = it.sets[i]; if (!s?.done) return;
+  const k = ds.k, p = prevSet(it, s, lastOf(it.ex, w.id, w.date));
+  techSet = {it: it.id, i};
+  if (a === "tech"){ if (s[k]) delete s[k]; else s[k] = true; }
+  else if (a === "techn"){
+    const v = +ds.n ? (+s[k] || 0) + +ds.n : +p?.[k] || 3; // começa no que fez da última vez
+    if (v > 0) s[k] = Math.min(50, v); else delete s[k];
+    if (v > 0) s.fail = true; // só precisa de ajuda ou parcial quem já falhou
+  } else {
+    const l = s.drops ||= [], prev = l.at(-1) || s;
+    l.push({kg: dropKg(prev.kg, it.mode), reps: null}); stopRest();
+  }
+  buzz(8); saveW(w); renderLogger(w);
+  if (a === "techn" && !+ds.n && restOn) restAfter(w, it, s); // ajuda e parciais acabaram agora: o descanso conta daqui
+}
+function dropAction(w, it, i, j, a){
+  const s = it.sets[i], d = s?.drops?.[j]; if (!d) return;
+  if (a === "dropdel"){ s.drops.splice(j, 1); if (!s.drops.length) delete s.drops; saveW(w); buzz(8); return renderLogger(w); }
+  if (a === "r-" || a === "r+") d.reps = Math.max(0, (+d.reps || 0) + (a === "r+" ? 1 : -1));
+  else if (a === "check"){
+    if (d.done){ delete d.done; saveW(w); return renderLogger(w); }
+    if (!s.done) return toast($t("Marque a série antes do drop"));
+    if (!setOk(it, d)){ $(`#trainBody [data-it="${it.id}"] [data-s="${i}"][data-d="${j}"] [data-f="${!(+d.kg > 0) && it.mode !== "corpo" ? "kg" : "reps"}"]`)?.focus(); return toast($t("Falta o peso ou as repetições do drop")); }
+    d.done = true; techSet = {it: it.id, i};
+  } else return;
+  buzz(a === "check" ? 12 : 6); saveW(w); renderLogger(w);
+  if (a === "check") restAfter(w, it, s);
+}
 /** digitou o peso ou as reps: grava e vale pras próximas séries ainda não feitas que estavam iguais (ou vazias).
     Não redesenha a tela (senão o campo que ela tocou em seguida some e o teclado fecha). */
 function commitInput(inp){
   const w = shownWorkout(), itEl = inp.closest("[data-it]"), it = findItem2(w, itEl?.dataset.it); if (!it) return;
   const i = +inp.closest("[data-s]").dataset.s, f = inp.dataset.f, s = it.sets[i]; if (!s) return;
   let v = num(inp.value); if (v != null) v = f === "reps" ? Math.max(0, Math.round(v)) : Math.max(0, Math.round(v * 100) / 100);
+  const dr = inp.closest("[data-d]"), d = dr && s.drops?.[+dr.dataset.d];
+  if (dr){ if (d && v !== (d[f] ?? null)){ d[f] = v; saveW(w); } return; }
   const old = s[f] ?? null; if (v === old) return;
   s[f] = v;
+  if (s.done && !setOk(it, s)){ delete s.done; delete s.at; if (techSet?.it === it.id && techSet.i === i) techSet = null; saveW(w); setTimeout(() => { if (shownWorkout() === w && !document.activeElement?.matches?.("#trainBody [data-f]")) renderLogger(w); }, 0); return; } // apagou o número: não fica "feita" vazia
+  const redrop = (o, j) => { if (f !== "kg" || o.done || !o.drops) return; fillDrops(it, o); o.drops.forEach((x, n) => { const el = itEl.querySelector(`[data-s="${j}"][data-d="${n}"] [data-f="kg"]`); if (el) el.value = inVal(x.kg); }); };
+  redrop(s, i);
   if (!s.done) it.sets.forEach((o, j) => {
     if (j <= i || o.done || !!o.warmup !== !!s.warmup || (o[f] != null && o[f] !== old)) return;
-    o[f] = v; const el = itEl.querySelector(`[data-s="${j}"] [data-f="${f}"]`); if (el) el.value = inVal(v);
+    o[f] = v; const el = itEl.querySelector(`[data-s="${j}"] [data-f="${f}"]`); if (el) el.value = inVal(v); redrop(o, j);
   });
   saveW(w);
 }
@@ -595,7 +753,7 @@ $("#trainBody").addEventListener("focusin", e => { const i = e.target.closest("[
   let sw = null;
   const body = $("#trainBody");
   body.addEventListener("touchstart", e => {
-    const row = e.target.closest(".srow"); if (!row || e.target.closest("input")) return;
+    const row = e.target.closest(".srow"); if (!row || row.classList.contains("drop") || e.target.closest("input")) return;
     sw = {row, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, lock: null};
   }, {passive: true});
   body.addEventListener("touchmove", e => {
@@ -616,7 +774,7 @@ $("#trainBody").addEventListener("focusin", e => { const i = e.target.closest("[
     if (!it || !it.sets[i]) return;
     flushInput();
     const [old] = it.sets.splice(i, 1), wid = w.id, itId = it.id;
-    saveW(w); buzz(10); renderLogger(w);
+    techSet = null; saveW(w); buzz(10); renderLogger(w);
     toast($t("Série apagada"), {label: $t("Desfazer"), fn: () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return; I.sets.splice(Math.min(i, I.sets.length), 0, old); saveW(W); renderTrain(); }});
   });
 })();
@@ -624,6 +782,7 @@ function setMenu(wid, itId, i){
   const w = S.workouts[wid], it = findItem2(w, itId), s = it?.sets[i]; if (!s) return;
   const go = fn => () => { const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet(); fn(W, I); saveW(W); closeSheet(); renderTrain(); };
   actionSheet($t`Série ${i + 1} · ${exName(it)}`, [
+    ...(s.done && !s.warmup && !it.t ? [{icon: "bolt", label: $t("Falha, ajuda, parciais e drop"), sub: techBits(s) || $t("o que você fez além das repetições completas"), fn: () => { techSet = {it: itId, i}; openItems.add(itId); closeSheet(); renderTrain(); }}] : []),
     {icon: "flame", label: s.warmup ? $t("Não é aquecimento") : $t("Série de aquecimento"), sub: $t("aquecimento não conta no volume nem nos recordes"), fn: go((W, I) => { I.sets[i].warmup ? delete I.sets[i].warmup : I.sets[i].warmup = true; })},
     {icon: "copy", label: $t("Duplicar série"), fn: go((W, I) => { const c = {...I.sets[i]}; delete c.done; delete c.at; I.sets.splice(i + 1, 0, c); })},
     {icon: "trash", label: $t("Apagar série"), danger: true, fn: go((W, I) => { I.sets.splice(i, 1); })},
@@ -636,11 +795,40 @@ function itemMenu(wid, itId){
   actionSheet(exName(it), [
     {icon: "chart", label: $t("Ver progresso"), sub: $t("histórico, recordes e gráfico"), fn: () => exHistorySheet(it.ex)},
     {icon: "refresh", label: $t("Trocar por outro"), sub: $t("só hoje ou no plano"), fn: () => swapItem(wid, itId)},
+    ...(it.t ? [] : [{icon: "bolt", label: $t("Técnica do exercício"), sub: techTxt(it.tech) || $t("drop set, falha, ajuda e parciais"), fn: () => techSheet(exName(it), it.tech, t => {
+      const W = S.workouts[wid], I = findItem2(W, itId); if (!I) return closeSheet();
+      if (t) I.tech = t; else delete I.tech;
+      planDrops(I, lastOf(I.ex, W.id, W.date)); saveW(W); closeSheet(); renderTrain();
+      const find = () => S.routines[W.routineId]?.days.find(d => d.id === W.dayId)?.items.find(x => x.ex === (I.from || I.ex));
+      toast($t("Mudou só hoje"), find() ? {label: $t("Usar sempre"), fn: () => { const P = find(); if (!P) return; if (t) P.tech = t; else delete P.tech; S.routines[W.routineId].updatedAt = Date.now(); save(); renderTrain(); toast($t("Plano atualizado")); }} : null);
+    })}]),
     {icon: "scale", label: $t("Como anotar o peso"), sub: MODES[it.mode][0], fn: () => modeSheet(wid, itId)},
     {icon: "note", label: x?.note ? $t("Editar nota") : $t("Nota do exercício"), sub: x?.note || $t("ex.: banco na posição 4, máquina 3 (aparece sempre)"), fn: () => noteSheet(it.ex, exName(it))},
     ...(idx > 0 ? [{icon: "up", label: $t("Subir na lista"), fn: go((W, I) => { const k = W.items.indexOf(I); W.items.splice(k, 1); W.items.splice(k - 1, 0, I); })}] : []),
     {icon: "trash", label: $t("Tirar do treino de hoje"), danger: true, fn: go((W, I) => { W.items = W.items.filter(y => y !== I); })},
   ]);
+}
+/** escolher a técnica de um exercício (no treino de hoje ou no plano) */
+function techSheet(name, cur, onSave, back){
+  const t = {...(cleanTech(cur) || {})};
+  const draw = () => {
+    const seg = (k, l, v) => `<div class="seg" data-k="${k}">${l.map(([x, n]) => `<button data-v="${x}" class="${String(v) === x ? "on" : ""}">${n}</button>`).join("")}</div>`;
+    openSheet($t`<h2>Técnica</h2><div class="sub">${esc(name)}</div>
+      <label class="f">Drop set: quantas vezes baixa o peso</label>${seg("drops", [["0", $t("Sem")], ["1", "1"], ["2", "2"], ["3", "3"]], t.drops || 0)}
+      <label class="f">Depois da falha</label><div class="seg" data-multi><button data-v="help" class="${t.help ? "on" : ""}" aria-pressed="${!!t.help}">Com ajuda</button><button data-v="part" class="${t.part ? "on" : ""}" aria-pressed="${!!t.part}">Parciais</button></div>
+      ${t.drops || t.help || t.part ? $t`<label class="f">Em quais séries</label>` + seg("on", [["last", $t("Só na última")], ["all", $t("Em todas")]], t.on || "last") : ""}
+      <label class="f">Até a falha</label>${seg("fail", [["", $t("Não marcar")], ["last", $t("Só na última")], ["all", $t("Em todas")]], t.fail || "")}
+      <div class="note" style="text-align:left">Os drops já aparecem prontos no treino e a falha é marcada sozinha. Cada série com drops conta como uma só.</div>
+      <div class="row"><button class="btn sec" id="tcBack">${back ? $t("Voltar") : $t("Cancelar")}</button><button class="btn" id="tcSave">Salvar</button></div>`);
+    $("#sheet").onclick = e => {
+      const b = e.target.closest("[data-v]"); if (!b) return;
+      const v = b.dataset.v, k = b.parentElement.dataset.k;
+      if (!k){ if (t[v]) delete t[v]; else t[v] = true; } else if (k === "drops") t.drops = +v; else t[k] = v;
+      buzz(8); draw();
+    };
+    $("#tcBack").onclick = back || (() => closeSheet()); $("#tcSave").onclick = () => onSave(cleanTech(t));
+  };
+  draw();
 }
 function modeSheet(wid, itId){
   const it = findItem2(S.workouts[wid], itId); if (!it) return;
@@ -671,6 +859,8 @@ function workoutMenu(wid){
     {icon: "run", label: cardioOnly ? $t("Adicionar outro cardio") : $t("Adicionar cardio"), sub: $t("fica separado, no mesmo dia"), fn: () => cardioSheet(null, -1, w.date)},
     {icon: "bolt", label: $t`Descanso automático: ${timer ? $t("ligado") : $t("desligado")}`, sub: $t("conta o descanso depois de cada série (2–3 min nos compostos, 1–1,5 min nos isolados)"),
       fn: () => { S.settings.restTimer = !timer; save(); closeSheet(); toast(timer ? $t("Descanso automático desligado") : $t("Descanso automático ligado")); }},
+    ...(timer ? [{icon: "clock", label: $t`Som no fim do descanso: ${restSound() ? $t("ligado") : $t("desligado")}`, sub: $t("toca com o app aberto e deixa a tela acesa enquanto conta"),
+      fn: () => { const on = !restSound(); S.settings.restSound = on; save(); closeSheet(); if (on){ restAudio(); restBeep(); } toast(on ? $t("Som do descanso ligado") : $t("Som do descanso desligado")); }}] : []),
     {icon: "edit", label: $t("Mudar nome ou data"), fn: () => renameSheet(wid)},
     {icon: "trash", label: $t("Apagar este treino"), danger: true, fn: () => {
       const old = S.workouts[wid]; delete S.workouts[wid]; save(); closeSheet(); viewId = null; trainHome = true; stopRest(); renderAll();
@@ -691,6 +881,12 @@ function renameSheet(wid){
     saveW(W); closeSheet(); renderAll();
   };
 }
+/** "contra a última vez": em quantos exercícios a melhor série subiu */
+function compareHTML(w){
+  const c = wCompare(w); if (!c) return "";
+  const x = [[c.up, $t("subiu"), "up"], [c.same, $t("igual"), ""], [c.down, $t("desceu"), ""]].filter(y => y[0]);
+  return $t`<div class="wcmp"><small>Contra a última vez, por exercício</small><div>${x.map(([n, l, k]) => `<span class="${k}"><b>${n}</b> ${l}</span>`).join("")}</div></div>`;
+}
 function finishWorkout(wid){
   const w = S.workouts[wid]; if (!w) return;
   stopRest();
@@ -710,6 +906,7 @@ function finishWorkout(wid){
   const n = wSetCount(w), min = wMinutes(w), mus = [...new Set(w.items.map(it => muscleLabel(it.muscle)))];
   openSheet($t`<h2>Treino feito! 💪</h2><div class="sub">${esc($name(w.name))}${min ? ` · ${min} min` : ""}</div>
     <div class="tiles mini"><div class="tile"><span>séries válidas</span><b>${n}</b></div><div class="tile"><span>exercícios</span><b>${w.items.length}</b></div></div>
+    ${compareHTML(w)}
     ${mus.length ? `<div class="quick">${mus.map(m => `<button tabindex="-1">${esc(m)}</button>`).join("")}</div>` : ""}
     ${prs.length ? $t`<div class="okbox">🏆 <b>Recorde${prs.length > 1 ? "s" : ""}</b><br>${prs.map(esc).join("<br>")}</div>` : ""}
     ${skipped.length ? $t`<div class="note" style="text-align:left">Ficou de fora: ${esc(skipped.join(", "))}.</div>` : ""}
@@ -723,7 +920,7 @@ function swapItem(wid, itId){
   exPicker({title: $t("Trocar exercício"), sub: $t`No lugar de ${exName(it)}`, cur: it.ex, onPick: ex => {
     const w = S.workouts[wid], I = findItem2(w, itId); if (!I) return closeSheet();
     if (ex === I.ex) return closeSheet();
-    const planEx = I.from || I.ex, ni = makeItem(ex, I.target, w);
+    const planEx = I.from || I.ex, ni = makeItem(ex, I.target && {...I.target, tech: I.tech}, w);
     ni.from = planEx;
     if (doneSets(I).length){ I.sets = doneSets(I); w.items.splice(w.items.indexOf(I) + 1, 0, ni); } // já fez séries: as feitas ficam
     else { ni.id = I.id; w.items[w.items.indexOf(I)] = ni; }
@@ -807,7 +1004,7 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
   const distIn = () => cur?.dist ? inVal(type === "natacao" ? cur.dist : Math.round(cur.dist) / 1000) : "";
   const lapsIn = cur?.type === "natacao" && +cur.pool > 0 && +cur.dist > 0 ? inVal(Math.round(cur.dist / cur.pool * 10) / 10) : "";
   const nIn = (id, ph, val, dec) => `<input type="text" inputmode="${dec ? "decimal" : "numeric"}" autocomplete="off" id="${id}" value="${val}" placeholder="${ph}">`;
-  openSheet($t`<h2>${cur ? $t("Editar cardio") : $t("Cardio")}</h2><div class="sub">Fica como um treino separado e marca o hábito. As kcal do relógio são só informação: não entram nas calorias do dia.</div>
+  openSheet($t`<h2>${cur ? $t("Editar cardio") : $t("Cardio")}</h2><div class="sub">Fica como um treino separado e marca o hábito. ${exPct() ? $t`${exPct()}% das kcal entram na meta do dia.` : $t("As kcal são só informação: não entram nas calorias do dia.")}</div>
     <div class="quick" id="cType">${CARDIO.map(([k, l]) => `<button data-c="${k}" class="${k === type ? "on" : ""}">${$t(l)}</button>`).join("")}</div>
     <div class="grid2"><div><label class="f">Minutos</label>${nIn("cMin", "25", iv("min"))}</div>
     <div><label class="f" id="cDistL">Distância</label>${nIn("cDist", "—", distIn(), true)}</div></div>
@@ -817,6 +1014,7 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
       <div><label class="f">Piscinas que fez</label>${nIn("cLaps", "—", lapsIn, true)}</div></div></div>
     <div class="grid2" id="cWalk"><div id="cSpeedW"><label class="f">Velocidade (km/h)</label><input type="text" inputmode="decimal" autocomplete="off" id="cSpeed" value="${lv("speed")}" placeholder="4 → 3,5 → 3"></div>
       <div id="cInclW"><label class="f">Inclinação (%)</label><input type="text" inputmode="decimal" autocomplete="off" id="cIncl" value="${lv("incline")}" placeholder="12"></div></div>
+    <div class="note cest" id="cEst"></div>
     <label class="ing chk"><input type="checkbox" id="cDistEst"${cur?.distEst ? " checked" : ""}><span>A distância é um chute (estimada)</span></label>
     <label class="f">Do relógio (opcional)</label>
     <div class="grid3"><div><label class="f sm">kcal ativas</label>${nIn("cKcal", "—", iv("kcal"))}</div><div><label class="f sm">kcal totais</label>${nIn("cKcalT", "—", iv("kcalTotal"))}</div><div><label class="f sm">FC média</label>${nIn("cHr", "bpm", iv("hr"))}</div></div>
@@ -838,6 +1036,11 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
   const fromLaps = () => { const l = num($("#cLaps").value), p = num($("#cPool").value); if (l > 0 && p > 0) $("#cDist").value = inVal(Math.round(l * p)); };
   $("#cLaps").oninput = fromLaps; $("#cPool").oninput = fromLaps;
   $("#cDist").oninput = () => { if (type !== "natacao") return; const d = num($("#cDist").value), p = num($("#cPool").value); $("#cLaps").value = d > 0 && p > 0 ? inVal(Math.round(d / p * 10) / 10) : ""; };
+  const est = () => { // sem relógio: mostra quanto deve ter gastado
+    const min = num($("#cMin").value), sw = type === "natacao", dv = num($("#cDist").value), known = num($("#cKcal").value) || num($("#cKcalT").value) || num($("#cKcalE").value);
+    $("#cEst").textContent = !(min > 0) || known ? "" : $t`≈ ${fmt(cardioKcalEst({type, min, dist: dv > 0 ? sw ? dv : dv * 1000 : null, speed: SPEED_T.includes(type) ? numList($("#cSpeed").value, 0.5, 40) : null, incline: INCL_T.includes(type) ? numList($("#cIncl").value, 0, 40) : null}), 0)} kcal, estimadas pelo tipo, tempo e velocidade`;
+  };
+  $("#sheet").oninput = est; for (const id of ["#cType", "#cQuick"]) $(id).addEventListener("click", est); est();
   $("#cSave").onclick = () => {
     const min = Math.round(num($("#cMin").value) || 0);
     if (!(min > 0 && min < 600)){ $("#cMin").focus(); toast($t("Faltam os minutos")); return; }
@@ -869,16 +1072,58 @@ function cardioSheet(wid, ci = -1, date = today(), preset = null){
 }
 
 /* ----- descanso ----- */
-let restT = null;
-function startRest(secs){ restOn = {end: Date.now() + secs * 1000, secs, rang: false}; tickRest(); }
-function stopRest(){ restOn = null; clearTimeout(restT); $("#restPill").classList.add("hidden"); }
+let restT = null, restCtx = null, restLock = null;
+const restSound = () => S.settings.restSound !== false;
+/** o iPhone só deixa tocar som se o áudio for ligado num toque: chamado ao marcar a série */
+function restAudio(){
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "ambient"; // não para a música
+    restCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (restCtx.state !== "running") restCtx.resume().catch(() => {});
+  } catch {}
+}
+/** três toques, o último mais agudo */
+function restBeep(){
+  if (!restCtx) return;
+  const play = () => [[0, 880], [.22, 880], [.44, 1320]].forEach(([at, hz]) => {
+    const o = restCtx.createOscillator(), g = restCtx.createGain(), t = restCtx.currentTime + at;
+    o.frequency.value = hz; o.connect(g); g.connect(restCtx.destination);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + .2);
+    o.start(t); o.stop(t + .21);
+  });
+  if (restCtx.state === "running") play(); else restCtx.resume().then(play).catch(() => {});
+}
+/** tela acesa enquanto conta: com ela apagada o iPhone pausa o app e o som não toca */
+async function restAwake(){
+  if (!restOn || !restSound() || restLock || document.hidden || !navigator.wakeLock) return;
+  try {
+    const l = await navigator.wakeLock.request("screen");
+    if (!restOn || restLock) return void l.release();
+    restLock = l; l.addEventListener("release", () => { if (restLock === l) restLock = null; });
+  } catch {} // bateria fraca, por exemplo: segue sem
+}
+/** guardado só neste aparelho: o iPhone fecha o app em segundo plano, e na volta o descanso continua de onde estaria */
+const REST_KEY = "meudia:rest", REST_KEEP = 30 * 60000;
+function keepRest(){ try { restOn ? localStorage.setItem(REST_KEY, JSON.stringify({end: restOn.end, secs: restOn.secs, rang: restOn.rang, w: restOn.w})) : localStorage.removeItem(REST_KEY); } catch {} }
+/** ao abrir o app: devolve true se havia um descanso (ou um "Bora!" ainda não visto) do treino aberto */
+function restoreRest(){
+  let r = null; try { r = JSON.parse(localStorage.getItem(REST_KEY)); } catch {}
+  const w = r && S.workouts[r.w];
+  if (!w || w.done || !(r.end > Date.now() - REST_KEEP) || S.settings.restTimer === false){ keepRest(); return false; }
+  restOn = r; tickRest(); restAwake(); return true;
+}
+document.addEventListener("visibilitychange", () => { if (!restOn) return; restOn.seen = null; if (!document.hidden) tickRest(); restAwake(); });
+document.addEventListener("click", () => { if (restOn && !restOn.rang && restSound() && restCtx?.state !== "running") restAudio(); }, true); // ao voltar, o som só religa com um toque
+function startRest(secs, w){ restOn = {end: Date.now() + secs * 1000, secs, rang: false, w}; keepRest(); if (restSound()) restAudio(); tickRest(); restAwake(); }
+function stopRest(){ restOn = null; keepRest(); clearTimeout(restT); $("#restPill").classList.add("hidden"); restLock?.release().catch(() => {}); restLock = null; }
 function tickRest(){
   clearTimeout(restT);
   const el = $("#restPill");
   if (!restOn){ el.classList.add("hidden"); return; }
   const left = Math.round((restOn.end - Date.now()) / 1000);
-  if (left <= 0 && !restOn.rang){ restOn.rang = true; buzz([180, 90, 180]); }
-  if (left < -25){ stopRest(); return; }
+  if (left <= 0 && !restOn.rang){ restOn.rang = true; keepRest(); buzz([180, 90, 180]); if (restSound() && left > -5) restBeep(); } // voltou pro app bem depois: não toca atrasado
+  if (left <= 0 && !document.hidden) restOn.seen ||= Date.now(); // o "Bora!" fica 25 s na tela, contados só com o app aberto
+  if (Date.now() - restOn.end > REST_KEEP || (restOn.seen && Date.now() - restOn.seen > 25000)){ stopRest(); return; }
   const mm = Math.floor(Math.max(0, left) / 60), ss = pad(Math.max(0, left) % 60);
   el.classList.remove("hidden");
   el.classList.toggle("go", left <= 0);
@@ -888,7 +1133,7 @@ function tickRest(){
 }
 $("#restPill").onclick = e => {
   const b = e.target.closest("[data-r]"); if (!b) return;
-  if (b.dataset.r === "x") stopRest(); else { restOn.end += 30000; restOn.rang = false; tickRest(); }
+  if (b.dataset.r === "x") stopRest(); else { restOn.end += 30000; restOn.rang = false; restOn.seen = null; keepRest(); tickRest(); }
 };
 
 /* ----- plano: dias, planos prontos ----- */
@@ -909,7 +1154,7 @@ function setRoutine(r){
 function useTemplate(t){
   const now = Date.now();
   setRoutine({id: "r-" + uid(), name: t.name, createdAt: now, updatedAt: now,
-    days: t.days.map(d => ({id: "d-" + uid(), name: d.name, items: d.items.map(([ex, sets, lo, hi]) => ({ex, sets, reps: [lo, hi]}))}))});
+    days: t.days.map(d => ({id: "d-" + uid(), name: d.name, items: d.items.map(([ex, sets, lo, hi, tech]) => ({ex, sets, reps: [lo, hi], ...(tech ? {tech: {...tech}} : {})}))}))});
 }
 function blankPlan(){
   const r = {id: "r-" + uid(), name: $t("Meu plano"), createdAt: Date.now(), updatedAt: Date.now(), days: []};
@@ -927,7 +1172,8 @@ function dayEditor(rid, draft, isNew){
     <div id="dItems">${draft.items.map((x, i) => { const e = exInfo(x.ex);
       return $t`<div class="pit" data-i="${i}"><button class="pnm" data-a="swap"><b>${esc(e?.name || x.ex)}</b><small>${esc(muscleLabel(e?.muscle))} · toque pra trocar</small></button>
         <div class="pnum"><input data-f="sets" inputmode="numeric" value="${x.sets}" aria-label="Séries"><span>×</span><input data-f="lo" inputmode="numeric" value="${x.reps[0]}" aria-label="Reps mínimas"><span>–</span><input data-f="hi" inputmode="numeric" value="${x.reps[1]}" aria-label="Reps máximas">
-        <button class="round sm ghost" data-a="up" aria-label="Subir"${i ? "" : " disabled"}>${icon("up")}</button><button class="round sm ghost" data-a="del" aria-label="Tirar">${icon("x")}</button></div></div>`; }).join("") || $t`<div class="empty">Nenhum exercício ainda.</div>`}</div>
+        <button class="round sm ghost" data-a="up" aria-label="Subir"${i ? "" : " disabled"}>${icon("up")}</button><button class="round sm ghost" data-a="del" aria-label="Tirar">${icon("x")}</button></div>
+        ${e?.t ? "" : `<button class="linkish sm ptech" data-a="tech">${icon("bolt")} ${esc(techTxt(x.tech) || $t("Técnica: normal"))}</button>`}</div>`; }).join("") || $t`<div class="empty">Nenhum exercício ainda.</div>`}</div>
     <button class="btn sec full" id="dAdd">${icon("plus")} Adicionar exercício</button>
     ${pos > 0 ? $t`<button class="linkish" id="dMove">${icon("up")} Fazer este dia antes do dia ${pos}</button>` : ""}
     ${pos >= 0 && pos < r.days.length - 1 ? $t`<button class="linkish" id="dMoveDn">${icon("down")} Fazer este dia depois do dia ${pos + 2}</button>` : ""}
@@ -944,6 +1190,7 @@ function dayEditor(rid, draft, isNew){
     const i = +b.closest("[data-i]").dataset.i;
     if (b.dataset.a === "del"){ draft.items.splice(i, 1); dayEditor(rid, draft, isNew); }
     else if (b.dataset.a === "up" && i > 0){ const [x] = draft.items.splice(i, 1); draft.items.splice(i - 1, 0, x); dayEditor(rid, draft, isNew); }
+    else if (b.dataset.a === "tech"){ const x = draft.items[i], bk = () => dayEditor(rid, draft, isNew); techSheet(exInfo(x.ex)?.name || x.ex, x.tech, t => { if (t) x.tech = t; else delete x.tech; bk(); }, bk); }
     else if (b.dataset.a === "swap") exPicker({title: $t("Trocar exercício"), cur: draft.items[i].ex, onPick: ex => { draft.items[i].ex = ex; dayEditor(rid, draft, isNew); }});
   };
   $("#dAdd").onclick = () => { sync(); exPicker({title: $t("Adicionar ao dia"), onPick: ex => { const c = exInfo(ex)?.c; draft.items.push({ex, sets: 3, reps: c ? [8, 12] : [10, 15]}); dayEditor(rid, draft, isNew); }}); };
@@ -1000,9 +1247,9 @@ function exHistorySheet(ex, back){
   openSheet($t`<h2>${esc(name)}</h2><div class="sub">${esc(muscleLabel(x?.muscle || all.at(-1)?.it.muscle))} · ${esc(MODES[mode]?.[0] || "")}</div>
     ${ss.length ? $t`<div class="tiles mini"><div class="tile"><span>recorde</span><b>${esc(setTxt(rec.best, rec.it))}</b><em>${esc(relDay(rec.w.date))}${!rec.it.t && rec.it.mode !== "corpo" && rec.it.mode !== "placa" ? $t` · 1RM ≈ ${fmt(rec.m, 1)} kg` : ""}</em></div>
       <div class="tile"><span>vezes</span><b>${ss.length}</b><em>desde ${esc(fmtDay(ss[0].w.date))}</em></div></div>
-      ${ss.length >= PROG_MIN ? $t`<div class="card flat chart">${lineChart(ss.map(s => ({date: s.w.date, v: s.m})))}<div class="note" style="margin:4px 0 0">Melhor ${esc(metricName(it0))} em cada treino</div></div>` : $t`<div class="note">O gráfico aparece a partir da 3ª vez: antes disso não dá pra falar em progressão.</div>`}
+      ${ss.length >= PROG_MIN ? $t`<div class="card flat chart">${lineChart(ss.map(s => ({date: s.w.date, v: s.m})))}<div class="note" style="margin:4px 0 0">Melhor ${esc(metricName(it0))} em cada treino. Conta só o que você fez sozinha; ajuda, parciais e drops ficam de fora.</div></div>` : $t`<div class="note">O gráfico aparece a partir da 3ª vez: antes disso não dá pra falar em progressão.</div>`}
       <div class="sec-title">Treinos</div>
-      <div class="hlist">${[...all].reverse().slice(0, 25).map(s => `<div class="hrw static"><span><b>${esc(relDay(s.w.date))}</b><small>${esc(workSets(s.it).map(z => setTxt(z, s.it)).join(" · "))}${s.it.mode !== mode ? ` (${esc(MODES[s.it.mode]?.[1] || "")})` : ""}</small></span></div>`).join("")}</div>`
+      <div class="hlist">${[...all].reverse().slice(0, 25).map(s => `<div class="hrw static"><span><b>${esc(relDay(s.w.date))}</b><small>${esc(workSets(s.it).map(z => setFull(z, s.it)).join(" · "))}${s.it.mode !== mode ? ` (${esc(MODES[s.it.mode]?.[1] || "")})` : ""}</small></span></div>`).join("")}</div>`
       : $t`<div class="empty">Ainda não tem séries registradas desse exercício.</div>`}
     <div class="row">${back ? $t`<button class="btn sec" id="exBack">${icon("left")} Voltar</button>` : ""}<button class="btn sec" data-close>Fechar</button></div>`);
   if (back) $("#exBack").onclick = back;

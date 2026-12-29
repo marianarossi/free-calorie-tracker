@@ -95,7 +95,7 @@ function normalize(d){
     workouts: objOf(d.workouts, w => w && typeof w.date === "string" && Array.isArray(w.items)),
     routines: objOf(d.routines, r => r && Array.isArray(r.days)),
     exercises: objOf(d.exercises, x => x && typeof x === "object"),
-    days: objOf(d.days, x => x && typeof x === "object"),   // por data: {completo?, fome? (1–5), energia? (1–5), nota?}
+    days: objOf(d.days, x => x && typeof x === "object"),   // por data: {completo?, fome? (1–5), energia? (1–5), nota?, supl? {id: doses}}
     tips: objOf(d.tips, x => x && typeof x === "object" && typeof x.text === "string"), // dicas gravadas pelo Claude: {id, date, ate?, title, text, cat}
     periods: arr(d.periods).filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.start) && (!p.end || (/^\d{4}-\d{2}-\d{2}$/.test(p.end) && p.end >= p.start))),
     settings: {...DEFAULT_SETTINGS, ...obj(d.settings), mealTimes: mealTimesOf(obj(d.settings).mealTimes)},
@@ -155,22 +155,27 @@ function mergeSets(b = [], l = [], r = [], prefer){
   const [P, O] = prefer === "remote" ? [r, l] : [l, r];
   const inB = new Set(b.map(setKey).filter(Boolean)), inO = new Set(O.map(setKey).filter(Boolean)), inP = new Set(P.map(setKey).filter(Boolean));
   // séries feitas que o outro lado apagou (existiam na base) saem; as que só o outro lado tem entram
-  const keep = P.filter(s => { const k = setKey(s); return !k || !inB.has(k) || inO.has(k); });
-  const add = O.filter(s => { const k = setKey(s); return k && !inB.has(k) && !inP.has(k); });
+  const at = (list, k) => list.find(s => setKey(s) === k);
+  const keep = P.filter(s => { const k = setKey(s); return !k || !inB.has(k) || inO.has(k); })
+    .map(s => { const k = setKey(s), o = k && at(O, k), p = k && at(b, k); return o && p && jstr(s) === jstr(p) ? o : s; }); // drop, falha, parciais… postos só do outro lado
+  const add = O.filter(s => { const k = setKey(s); return k && !inB.has(k) && !inP.has(k) && !keep.some(x => x.done && x.at === s.at); }); // os dois corrigiram a mesma série: vale a do lado preferido, sem duplicar
   if (!add.length) return keep;
   const done = [...keep.filter(s => s.done), ...add].sort((x, y) => (x.at || 0) - (y.at || 0)), pend = keep.filter(s => !s.done);
-  // cada série feita que chegou do outro lado ocupa o lugar de uma série ainda por fazer
-  return [...done, ...pend.slice(0, Math.max(0, pend.length - add.length))];
+  // cada série nova do outro lado ocupa o lugar de uma ainda por fazer; correção de uma que já existia (mesma hora) não ocupa
+  const fresh = add.filter(s => !b.some(x => x.done && x.at === s.at)).length;
+  return [...done, ...pend.slice(0, Math.max(0, pend.length - fresh))];
 }
 function mergeWorkout(b, l, r, prefer){
   b = b || {};
   const items = (o) => Object.fromEntries((o.items || []).map(it => [it.id, it]));
   const bi = items(b), li = items(l), ri = items(r), mi = merge3(bi, li, ri, prefer);
   for (const id of Object.keys(mi)) if (li[id] && ri[id] && jstr(li[id]) !== jstr(ri[id]) && jstr(li[id]) !== jstr(bi[id]) && jstr(ri[id]) !== jstr(bi[id])){
-    const pick = prefer === "remote" ? ri[id] : li[id];
-    mi[id] = {...pick, sets: mergeSets(bi[id]?.sets, li[id].sets, ri[id].sets, prefer)};
+    const bare = ({sets, ...x} = {}) => x; // campo por campo: o Claude trocou o exercício enquanto ela marcava uma série
+    mi[id] = {...merge3(bare(bi[id]), bare(li[id]), bare(ri[id]), prefer), sets: mergeSets(bi[id]?.sets, li[id].sets, ri[id].sets, prefer)};
   }
-  const order = [...(prefer === "remote" ? r : l).items || [], ...(prefer === "remote" ? l : r).items || []].map(it => it.id);
+  // ordem dos exercícios: vale a de quem mudou (se os dois mudaram, a do lado preferido)
+  const ids = o => (o.items || []).map(it => it.id), seq = o => ids(o).filter(x => bi[x] && li[x] && ri[x]).join(), moved = o => seq(o) !== seq(b);
+  const first = moved(l) === moved(r) ? (prefer === "remote" ? r : l) : moved(r) ? r : l, order = [...ids(first), ...ids(first === l ? r : l)];
   const cardio = o => Object.fromEntries((o.cardio || []).map((c, i) => [c.id || "~" + i, c]));
   const cm = merge3(cardio(b), cardio(l), cardio(r), prefer), corder = [...(l.cardio || []), ...(r.cardio || [])].map((c, i) => c.id);
   const rest = k => Object.fromEntries(Object.entries(k).filter(([x]) => x !== "items" && x !== "cardio"));
@@ -184,11 +189,21 @@ function mergeWorkouts(b = {}, l = {}, r = {}, prefer){
     out[id] = mergeWorkout(b[id], l[id], r[id], prefer);
   return out;
 }
+/** dia mexido dos dois lados (ex.: creatina marcada no celular e fome anotada no computador): junta campo por campo */
+function mergeDays(b = {}, l = {}, r = {}, prefer){
+  const out = merge3(b, l, r, prefer);
+  for (const d of Object.keys(out)) if (l[d] && r[d] && jstr(l[d]) !== jstr(r[d])){
+    const x = merge3(b[d], l[d], r[d], prefer), supl = merge3(b[d]?.supl, l[d].supl, r[d].supl, prefer);
+    if (Object.keys(supl).length) x.supl = supl; else delete x.supl;
+    if (Object.keys(x).length) out[d] = x; else delete out[d];
+  }
+  return out;
+}
 function mergeDocs(b, l, r, prefer){
   const hasBase = !!b; b = b || {};
   const out = {};
   for (const [k, f] of Object.entries(LIST_KEYS)) out[k] = Object.values(merge3(byKey(b[k], f), byKey(l[k], f), byKey(r[k], f), prefer));
-  for (const k of ["products", "train", "goals", "profile", "settings", ...NEW_KEYS]) out[k] = k === "workouts" ? mergeWorkouts(b[k], l[k], r[k], prefer) : merge3(b[k], l[k], r[k], prefer);
+  for (const k of ["products", "train", "goals", "profile", "settings", ...NEW_KEYS]) out[k] = k === "workouts" ? mergeWorkouts(b[k], l[k], r[k], prefer) : k === "days" ? mergeDays(b[k], l[k], r[k], prefer) : merge3(b[k], l[k], r[k], prefer);
   out.water = mergeWater(hasBase ? b.water || {} : null, l.water, r.water, prefer);
   out.entries.sort((x, y) => x.date.localeCompare(y.date) || (x.createdAt || 0) - (y.createdAt || 0) || String(x.id).localeCompare(String(y.id)));
   out.weights.sort((x, y) => x.date.localeCompare(y.date));
@@ -220,10 +235,14 @@ function markDeleted(keys){
 }
 
 /* ---------- várias abas: cada uma tem S na memória, mas o localStorage é um só ---------- */
+const BROKEN_KEY = "meudia:estragado"; // cópia do que não deu pra ler
 let tabSeen = null; // o texto do localStorage que esta aba leu ou gravou por último
 function load(){
   let d = {};
-  try { tabSeen = localStorage.getItem(KEY); d = JSON.parse(tabSeen || "{}"); } catch {}
+  try { tabSeen = localStorage.getItem(KEY); d = JSON.parse(tabSeen || "{}"); }
+  catch { // texto estragado: guarda uma cópia antes que o próximo save escreva por cima, e a sincronização volta a juntar tudo do zero
+    try { if (tabSeen){ localStorage.setItem(BROKEN_KEY, tabSeen); localStorage.removeItem("meudia:syncbase"); } } catch {}
+  }
   return normalize(d);
 }
 let S = load();
@@ -299,10 +318,11 @@ function habitDates(k){
 const PERIOD_CAP = 10; // menstruação sem fim registrado: conta no máximo 10 dias
 function periodsSorted(){ return [...S.periods].sort((a, b) => a.start.localeCompare(b.start)); }
 function periodEnd(p){ if (p.end) return p.end; const cap = addDays(p.start, PERIOD_CAP - 1), t = today(); return t < cap ? t : cap; }
-function onPeriod(d){ return S.periods.some(p => p.start <= d && d <= periodEnd(p)); }
+function onPeriod(d){ return tracksCycle() && S.periods.some(p => p.start <= d && d <= periodEnd(p)); }
 function openPeriod(){ const l = periodsSorted().at(-1); return l && !l.end && daysBetween(l.start, today()) < PERIOD_CAP ? l : null; }
 /** dia do ciclo, média, previsão (só com 3+ ciclos completos) e fase aproximada */
 function cycleInfo(d = today()){
+  if (!tracksCycle()) return null;
   const all = periodsSorted(), before = all.filter(p => p.start <= d);
   if (!before.length) return null;
   const last = before.at(-1), day = daysBetween(last.start, d) + 1;
@@ -421,6 +441,13 @@ function navClose(){
 }
 
 /* ---------- folha (modal inferior) ---------- */
+let sheetBack = null; // página dos ajustes de onde a folha veio
+function backHead(){
+  const h = $("#sheet h2"); if (sheetBack == null || !h || $("#setBack")) return;
+  const w = document.createElement("div"); w.className = "sethead"; h.before(w);
+  w.innerHTML = `<button class="round sm ghost" id="setBack" aria-label="${$t("Voltar")}">${icon("left")}</button>`; w.append(h);
+  const to = sheetBack; $("#setBack").onclick = () => settingsSheet(to);
+}
 let sheetOpen = false, pendingMeal = null;
 function openSheet(html){
   const sh = $("#sheet");
@@ -431,7 +458,7 @@ function openSheet(html){
 }
 function closeSheet(fromPop){
   if (!sheetOpen) return;
-  sheetOpen = false;
+  sheetOpen = false; sheetBack = null;
   $("#veil").classList.remove("on"); $("#sheet").innerHTML = ""; $("#sheet").onclick = $("#sheet").oninput = $("#sheet").onchange = null;
   pendingMeal = null; planMode = false; pendingPlan = null;
   if (!fromPop) navClose();

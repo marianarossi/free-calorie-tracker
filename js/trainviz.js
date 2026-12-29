@@ -15,7 +15,9 @@ const STEP_GOAL = () => +S.settings.stepGoal || 8000;
 /** números do treino (o que o relógio mandou e o que o app conta) */
 function wStats(w){
   const cs = [...(w.cardio || []), ...(w.watch ? [w.watch] : [])], sum = f => cs.reduce((n, c) => n + (+f(c) || 0), 0);
-  const kcal = sum(c => c.kcal), kcalEst = sum(c => c.kcal ? 0 : c.kcalEst), kcalTotal = sum(c => c.kcalTotal);
+  // mesmas contas da tela Gasto: relógio quando vale, estimativa no resto
+  const st = strengthNet(w), kc = [...(st ? [st] : []), ...(w.cardio || []).filter(c => +c.min > 0 || +c.kcal > 0).map(c => ({kcal: cardioNet(c), est: !(+c.kcal > 0)}))], all = kc.reduce((n, x) => n + x.kcal, 0), est = kc.some(x => x.est);
+  const kcal = est ? 0 : all, kcalEst = est ? all : 0, kcalTotal = sum(c => c.kcalTotal);
   const hrc = cs.filter(c => +c.hr > 0 && +c.min > 0), hrMin = hrc.reduce((n, c) => n + +c.min, 0);
   const hr = hrc.length ? Math.round(hrc.reduce((n, c) => n + c.hr * c.min, 0) / hrMin) : null;
   const dist = sum(c => c.dist), distEst = cs.some(c => c.distEst && +c.dist > 0);
@@ -82,7 +84,7 @@ function planDayHTML(r, d){
   if (!p) return head + $t`<div class="card nodayw"><span>Sem plano de treino ainda</span></div>`;
   const note = $t`<div class="note" style="text-align:left">Previsão pela ordem do seu plano. Se você fizer outro treino antes, ela se ajeita.</div>`;
   const exList = x => `<div class="pvl">${x.items.map(x => { const i = exInfo(x.ex), l = lastOf(x.ex);
-      return `<div><b>${esc(i?.name || x.ex)}</b><span>${x.sets || 3} × ${(x.reps || []).join("–")}</span>${l ? $t`<small>última vez: ${esc(l.sets.map(s => setTxt(s, l.it)).join(" · "))}</small>` : ""}</div>`; }).join("")}</div>`;
+      return `<div><b>${esc(i?.name || x.ex)}</b><span>${x.sets || 3} × ${(x.reps || []).join("–")}${techTxt(x.tech) ? " · " + esc(techTxt(x.tech)) : ""}</span>${l ? $t`<small>última vez: ${esc(l.sets.map(s => setFull(s, l.it)).join(" · "))}</small>` : ""}</div>`; }).join("")}</div>`;
   const nx = p.next;
   if (p.swim) return head + $t`<div class="hero thero"><small>${icon("swim")} previsto</small><b>Natação ou descanso</b><div class="tprev">Entre uma volta e outra do plano. Depois vem: <strong>${esc($name(nx.name))}</strong></div>${exList(nx)}${note}</div>`;
   return head + $t`<div class="hero thero"><small>${icon("dumbbell")} previsto · dia ${r.days.indexOf(p.day) + 1} de ${r.days.length}</small><b>${esc($name(p.day.name))}</b>
@@ -274,12 +276,14 @@ function workoutSummaryHTML(w){
     if (n > 0 && n <= 160) laps = $t`<div class="laps"><div class="lapsh"><b>${sc.distEst ? "~" : ""}${n} piscinas</b><small>de ${sc.pool} m</small></div><div class="lapg">${Array.from({length: n}, (_, i) => `<i class="${i % 2 ? "b" : ""}"></i>`).join("")}</div></div>`; }
   const ctx = [hd?.passos != null ? $t`${icon("foot")}${fmtSteps(hd.passos)} passos` : "", hd?.sono?.total ? $t`${icon("moon")}dormiu ${fmtSleep(hd.sono.total)}` : "",
     c && c.day <= 60 ? $t`${icon("drop")}dia ${c.day} do ciclo` : "", di.fome ? $t`fome ${di.fome}/5` : "", di.energia ? $t`energia ${di.energia}/5` : ""].filter(Boolean);
+  const allSets = w.items.flatMap(workSets), nf = allSets.filter(x => x.fail).length, nd = allSets.reduce((n, x) => n + doneDrops(x).length, 0);
   const mus = [...new Set(w.items.filter(it => workSets(it).length).map(it => it.muscle))].map(muscleLabel);
   return `<div class="card wsum" style="--c:var(${col})">
     <div class="wsumh"><i>${icon(ic)}</i><span><b>${esc(lab)}</b><small>${esc(fmtDay(w.date, {weekday: "long", day: "numeric", month: "long"}))}${range ? ` · ${range}` : ""}</small></span></div>
     ${tiles ? `<div class="stg">${tiles}</div>` : ""}
     ${laps}
     ${mus.length ? `<div class="mchips">${mus.map(m => `<span>${esc(m)}</span>`).join("")}</div>` : ""}
+    ${compareHTML(w)}${nf || nd ? `<div class="wctx">${nf ? $t`<span>${nf} de ${allSets.length} séries até a falha</span>` : ""}${nd ? `<span>${nd} ${nd === 1 ? "drop" : "drops"}</span>` : ""}</div>` : ""}
     ${ctx.length ? `<div class="wctx">${ctx.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
   </div>`;
 }
