@@ -40,17 +40,18 @@ function renderDiary(){
   $("#health").classList.toggle("hidden", fut);
   renderWeek(byDate);
   const live = curDate < today() ? [] : planned, withQty = live.filter(e => !e.vague); // plano vencido não conta
-  renderHero(totals(eaten), withQty.length ? totals(withQty) : null, live.length - withQty.length);
-  renderWater();
-  renderSupps();
-  renderHabits();
-  renderHealth();
-  renderCheckin();
-  renderInsights();
-  renderShortcuts();
-  renderTimeline(all, byDate);
-  renderDayDone(eaten);
-  renderNag();
+  // cada bloco por si: se um falhar, os outros aparecem
+  safely("resumo", () => renderHero(totals(eaten), withQty.length ? totals(withQty) : null, live.length - withQty.length));
+  safely("refeições", () => renderTimeline(all, byDate));
+  safely("água", () => renderWater());
+  safely("suplementos", () => renderSupps());
+  safely("hábitos", () => renderHabits());
+  safely("saúde", () => renderHealth());
+  safely("check-in", () => renderCheckin());
+  safely("dicas", () => renderInsights());
+  safely("atalhos", () => renderShortcuts());
+  safely("dia completo", () => renderDayDone(eaten));
+  safely("backup", () => renderNag());
 }
 
 /* ---------- sequência (fogo) ---------- */

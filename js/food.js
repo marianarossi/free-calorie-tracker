@@ -133,7 +133,7 @@ function productForm(code, p, msg, fixedId, after){
     const yv = $("#pYield").value, yc = num($("#pYieldC").value);
     const yieldVal = yv === "c" ? (yc > 0.1 && yc < 6 ? yc : null) : yv === "" ? 0 : +yv;
     if (yieldVal == null) delete S.products[id].cooked; else S.products[id].cooked = yieldVal;
-    save();
+    save(); toast($t("Produto salvo"));
     if (after) after(id, S.products[id]); else portionSheet(id, S.products[id]);
   };
 }

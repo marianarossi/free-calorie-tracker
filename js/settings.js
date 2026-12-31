@@ -85,7 +85,12 @@ function setLeave(fn){
 const setOpen = html => { openSheet(html); formStart = formState(); formWarned = false; $("#sheet").oninput = () => { formWarned = false; }; $("#setBack").onclick = () => setLeave(() => settingsSheet()); };
 /** valor fora do combinado: mostra o campo e explica, sem salvar nada */
 function badField(id, msg){ const el = $(id), d = el.closest("details"); if (d) d.open = true; el.focus(); toast(msg); return true; }
-const setDone = msg => { save(); renderAll(); settingsSheet(); toast(msg || $t("Ajustes salvos")); };
+/** grava, sai do formulário e confirma; só depois redesenha o que está atrás */
+function setSaved(page, msg, action){
+  document.activeElement?.blur?.(); // fecha o teclado do celular, que cobria o aviso
+  save(); settingsSheet(page); toast(msg, action); buzz(); renderAll();
+}
+const setDone = msg => setSaved(undefined, msg || $t("Ajustes salvos"));
 const SET_PAGES = {
   sync: () => { sheetBack = ""; syncSheet(); },
   supl: () => suppsPage(),
@@ -197,10 +202,11 @@ const SET_PAGES = {
     segPick("langSeg", "l", v => { if (v !== LANG_MODE){ st.lang = v; save(); location.reload(); } }); // os textos são montados ao carregar
   },
   backup(){
+    const err = lastError();
     const last = S.settings.lastExport ? Math.floor((Date.now() - S.settings.lastExport) / 864e5) : null;
     setOpen(setHead("Backup") + $t`<div class="sub">${syncReady() ? $t("Uma cópia extra em arquivo, por garantia.") : $t("Os dados ficam só neste aparelho/navegador.")} ${last == null ? $t("Você ainda não exportou nenhum backup.") : $t`Último backup há ${last} ${last === 1 ? $t("dia") : $t("dias")}.`}</div>
       <div class="row"><button class="btn sec" id="exp">${icon("download")} Exportar</button><button class="btn sec" id="imp">${icon("upload")} Importar</button></div>
-      <div class="note" style="margin-top:16px">${S.entries.length} registros de comida · ${Object.keys(S.products).length} produtos salvos · ${S.weights.length} pesagens · ${S.combos.length} combos · ${Object.keys(S.workouts).length} treinos</div>`);
+      <div class="note" style="margin-top:16px">${S.entries.length} registros de comida · ${Object.keys(S.products).length} produtos salvos · ${S.weights.length} pesagens · ${S.combos.length} combos · ${Object.keys(S.workouts).length} treinos</div>${err?.at ? $t`<div class="note">Último erro neste aparelho: ${fmtDay(ymd(new Date(err.at)))} · ${esc(err.where)} · ${esc(err.msg)}</div>` : ""}`);
     $("#exp").onclick = exportData;
     $("#imp").onclick = () => { $("#importInput").value = ""; $("#importInput").click(); };
   },

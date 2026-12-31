@@ -3,6 +3,9 @@
    ABAS + INÍCIO
    ========================================================= */
 let tab = "diary";
+/* desenhar uma aba nunca interrompe quem chamou (salvar, fechar a folha, avisar) */
+const drawn = (where, fn) => (...a) => safely(where, () => fn(...a));
+renderDiary = drawn("diário", renderDiary); renderTrain = drawn("treino", renderTrain); renderProgress = drawn("progresso", renderProgress); renderWeight = drawn("peso", renderWeight);
 const VIEWS = {diary: renderDiary, train: renderTrain, progress: renderProgress, weight: renderWeight};
 document.querySelector(".tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); };
 document.addEventListener("click", e => { if (e.target.closest("[data-settings]")) settingsSheet(); });
@@ -14,7 +17,7 @@ function setTab(t){
   for (const k in VIEWS) $("#view-" + k).classList.toggle("hidden", k !== t);
   renderAll();
 }
-function renderAll(){ joinTwins(); splitCardio(); watchImport(); VIEWS[tab](); }
+function renderAll(){ safely("treinos", () => { joinTwins(); splitCardio(); }); safely("relógio", () => watchImport()); VIEWS[tab](); }
 
 /* no computador: clicar, segurar e arrastar com o mouse as faixas que rolam de lado (cartões, filtros, dias do plano) */
 (() => {

@@ -277,6 +277,8 @@ window.LANG_EN = {
   "{0} kcal acima da meta": "{0} kcal over goal",
   "de {0} kcal": "of {0} kcal",
   "Com o planejado: <b>{0}%</b> da meta, {1} kcal{2} <b>{3}</b>&nbsp;g de proteína{4}": "With planned food: <b>{0}%</b> of your goal, you {1} kcal{2} <b>{3}</b>&nbsp;g protein{4}",
+  "{0} já está na sua lista": "{0} is already on your list", "{0} salvo ✓": "{0} saved ✓",
+  "Último erro neste aparelho: {0} · {1} · {2}": "Last error on this device: {0} · {1} · {2}",
   "{0}% com plano": "{0}% with plan",
   "passam <b>{0}</b>": "go over by <b>{0}</b>",
   ", faltam": ", still need",

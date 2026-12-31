@@ -267,10 +267,23 @@ function save(){
   refreshFromStorage("local"); // o que esta aba acabou de fazer ganha
   if (before){ const now = itemKeys(S); markDeleted([...itemKeys(before)].filter(k => !now.has(k))); } // apagado aqui ou em outra aba: de propósito
   try { writeLocal(); }
-  catch { toast($t("Não consegui salvar (armazenamento cheio?). Exporte um backup nos ajustes.")); }
+  catch { setTimeout(() => toast($t("Não consegui salvar (armazenamento cheio?). Exporte um backup nos ajustes.")), 60); } // depois do "Salvo" de quem chamou, pra não ficar escondido por ele
   if (typeof syncSoon === "function") syncSoon();
 }
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+
+/* ---------- desenhar nunca atrapalha salvar ----------
+   Um erro ao desenhar a tela não pode parar quem acabou de gravar (a folha ficava aberta, sem aviso, e cada toque gravava de novo).
+   O último erro fica guardado neste aparelho e aparece em Ajustes > Backup. */
+const ERROR_KEY = "meudia:erro";
+function safely(where, fn){
+  try { return fn(); }
+  catch (e){
+    console.error(where, e);
+    try { localStorage.setItem(ERROR_KEY, JSON.stringify({at: Date.now(), where, msg: String(e?.message || e).slice(0, 200)})); } catch {}
+  }
+}
+const lastError = () => { try { return JSON.parse(localStorage.getItem(ERROR_KEY)); } catch { return null; } };
 
 /* ---------- comido × planejado, hábitos, sequência ---------- */
 const eatenEntries = () => S.entries.filter(e => !e.planned);

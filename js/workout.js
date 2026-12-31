@@ -878,7 +878,7 @@ function renameSheet(wid){
     const nm = $("#wName").value.trim(); if (nm && nm !== $name(W.name)) W.name = nm;
     const d = $("#wDate2").value; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today()) W.date = d;
     if (wHasData(W)) markHabit(W);
-    saveW(W); closeSheet(); renderAll();
+    saveW(W); closeSheet(); renderAll(); toast($t("Salvo"));
   };
 }
 /** "contra a última vez": em quantos exercícios a melhor série subiu */

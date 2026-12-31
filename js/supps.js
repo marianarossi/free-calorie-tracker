@@ -56,9 +56,10 @@ function suppSheet(id){
     const name = $("#supName").value.trim(), n = num($("#supN").value), dose = $("#supDose").value.trim();
     if (!name) return badField("#supName", $t("Escreva o nome do suplemento"));
     if (!(Number.isInteger(n) && n >= 1 && n <= SUPP_MAX)) return badField("#supN", $t`As doses por dia precisam ficar entre 1 e ${SUPP_MAX}`);
+    if (supps().some(y => y.id !== s?.id && norm(y.name) === norm(name))) return badField("#supName", $t`${name} já está na sua lista`);
     const cur = supps(), x = {id: s?.id || "sp-" + uid(), name, n, ...(dose ? {dose} : {}), since: s ? s.since : today()};
-    put(cur.some(y => y.id === x.id) ? cur.map(y => y.id === x.id ? x : y) : [...cur, x]);
-    settingsSheet("supl"); toast($t("Salvo"));
+    S.settings.supps = cur.some(y => y.id === x.id) ? cur.map(y => y.id === x.id ? x : y) : [...cur, x];
+    setSaved("supl", $t`${name} salvo ✓`);
   };
   if (s) $("#supDel").onclick = () => {
     const old = supps(), at = old.findIndex(x => x.id === s.id);
