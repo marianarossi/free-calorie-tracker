@@ -194,10 +194,11 @@ $("#weekPlan").onclick = e => {
 };
 
 /* ---------- resumo: calorias e macros em barras ---------- */
-/** barra de um nutriente: cheia = comido; a mesma cor, mais fraca = o que falta; hachurado = o que passou da meta */
-function goalBar(v, goal){
-  const top = Math.max(goal, v, 1), pc = x => clamp(x / top * 100, 0, 100);
-  return `<i style="width:${pc(v)}%"></i>${v > goal ? `<i class="ex" style="width:${pc(v - goal)}%"></i>` : ""}`;
+/** barra de um nutriente: cheia = comido; tom do meio = planejado; a mesma cor, mais fraca = o que falta; hachurado = o que passou da meta */
+function goalBar(v, goal, plan = 0){
+  const sum = v + plan, top = Math.max(goal, sum, 1), pc = x => clamp(x / top * 100, 0, 100);
+  const seg = (cls, from, to) => to > from ? `<i class="${cls}" style="left:${pc(from)}%;width:${pc(to - from)}%"></i>` : "";
+  return `<i style="width:${pc(v)}%"></i>${seg("ex", goal, v)}${seg("pl", v, Math.min(sum, goal))}${plan > 0 ? seg("pl ex", Math.max(v, goal), sum) : ""}`;
 }
 function renderHero(t, plan, vagueN = 0){
   const G = goalsFor(curDate), g = G.kcal || 2000, over = t.kcal > g, hi = isHighDay(curDate);
@@ -208,16 +209,17 @@ function renderHero(t, plan, vagueN = 0){
   const ex = exCredit(curDate);
   $("#hEx").classList.toggle("hidden", !ex);
   $("#hEx").innerHTML = ex ? $t`${icon("run")}<span>+${fmt(ex, 0)} kcal do exercício já na meta</span>` : "";
-  $("#kbar").innerHTML = goalBar(t.kcal, g);
+  $("#kbar").innerHTML = goalBar(t.kcal, g, plan?.kcal);
   $("#hPlan").classList.toggle("hidden", !plan && !vagueN);
   const vTxt = vagueN ? $t`${vagueN} sem quantidade` : "";
   if (plan){
     const left = g - t.kcal - plan.kcal;
-    $("#hPlan").innerHTML = $t`${icon("cal")}<span>Com o planejado ${left >= 0 ? $t`sobram <b>${fmt(left, 0)}</b>` : $t`passam <b>${fmt(-left, 0)}</b>`} kcal${G.prot > t.prot + plan.prot ? $t(", faltam") : $t(", passam")} <b>${fmt(Math.abs(G.prot - t.prot - plan.prot), 0)}</b>&nbsp;g de proteína${vTxt ? ` (+ ${vTxt})` : ""}</span>`;
+    $("#hPlan").innerHTML = $t`<i class="plk"></i><span>Com o planejado: <b>${fmt((t.kcal + plan.kcal) / g * 100, 0)}%</b> da meta, ${left >= 0 ? $t`sobram <b>${fmt(left, 0)}</b>` : $t`passam <b>${fmt(-left, 0)}</b>`} kcal${G.prot > t.prot + plan.prot ? $t(", faltam") : $t(", passam")} <b>${fmt(Math.abs(G.prot - t.prot - plan.prot), 0)}</b>&nbsp;g de proteína${vTxt ? ` (+ ${vTxt})` : ""}</span>`;
   } else if (vagueN) $("#hPlan").innerHTML = $t`${icon("cal")}<span>${vagueN === 1 ? $t("1 planejado") : $t`${vagueN} planejados`} sem quantidade: ainda não dá pra somar</span>`;
   $("#macros").innerHTML = MACROS.map(([k, , l]) => {
     const v = t[k], gv = G[k] || NUTS.find(n => n.k === k).goal, d = Math.round(gv) - Math.round(v);
-    return $t`<button data-nut="${k}" style="--c:var(--${k})" aria-label="${l}: ${fmt(v, 0)} de ${fmt(gv, 0)} g. Ver o que deu esse total"><span>${macroTag(k)}<b>${fmt(v, 0)}</b><small>/${fmt(gv, 0)}g</small></span><div class="gbar">${goalBar(v, gv)}</div><small class="${d < 0 ? "over" : ""}">${d > 0 ? $t`faltam ${fmt(d, 0)} g` : d < 0 ? `+${fmt(-d, 0)} g` : $t("na meta")}</small></button>`; }).join("");
+    const withPlan = plan?.[k] > 0 ? $t`${fmt((v + plan[k]) / gv * 100, 0)}% com plano` : "";
+    return $t`<button data-nut="${k}" style="--c:var(--${k})" aria-label="${l}: ${fmt(v, 0)} de ${fmt(gv, 0)} g. Ver o que deu esse total${withPlan && ". " + withPlan}"><span>${macroTag(k)}<b>${fmt(v, 0)}</b><small>/${fmt(gv, 0)}g</small></span><div class="gbar">${goalBar(v, gv, plan?.[k])}</div><small class="${d < 0 ? "over" : ""}">${d > 0 ? $t`faltam ${fmt(d, 0)} g` : d < 0 ? `+${fmt(-d, 0)} g` : $t("na meta")}</small>${withPlan && `<small class="wpl">${withPlan}</small>`}</button>`; }).join("");
   $("#bars").innerHTML = NUTS.filter(n => !["kcal", "prot", "carb", "gord"].includes(n.k)).map(n => {
     const gv = G[n.k] || n.goal, v = t[n.k], pc = Math.min(v / gv * 100, 100), bad = n.limit && v > gv;
     return `<button class="bar${bad ? " over" : ""}" data-nut="${n.k}" style="--c:var(${n.c})"><div class="top2"><span>${esc(n.n.replace(/^(d[ao]s quais|of which) /, ""))}${n.limit ? $t` <small>(limite)</small>` : ""}</span><span>${fmt(v, n.dec)} / ${fmt(gv, n.dec)} ${n.u}</span></div><div class="track"><div class="fill" style="width:${pc}%"></div></div></button>`;
